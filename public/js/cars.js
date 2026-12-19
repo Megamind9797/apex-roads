@@ -2,6 +2,7 @@
 // panel gaps and grilles are drawn to canvas textures and projected onto it.
 // To use a real 3D model instead, put <id>.glb in public/models (see README).
 import * as THREE from 'three';
+import { mergeCar } from './fast.js';
 import { wheelGeo, tyreMat, discMat } from './wheels.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -352,8 +353,8 @@ export function buildCar(c, color, quality = 2) {
   // soft contact shadow
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(c.W * 1.5, L * 1.22).rotateX(-Math.PI / 2), shadowMat()); sh.position.set(0, .022, off - L / 2); sh.renderOrder = 1; G.add(sh); ud.contact = sh;
   ud.setColor = col => ud.paints.forEach(p => p.color.set(col));
-  ud.off = off;
-  return G;
+  ud.off = off; if (phys) ud.disc = m.disc;
+  return mergeCar(G, !phys);
 }
 let _sm; function shadowMat() {
   if (_sm) return _sm; const c = cv(128, 256), x = c.getContext('2d'), d = x.createImageData(128, 256);
@@ -379,7 +380,7 @@ export function buildTruck(style) {
   ud.wheels = []; const W = wheelGeo(.50, .30, 'steel', 0), rm = new THREE.MeshStandardMaterial({ color: '#9b9fa3', roughness: .5, metalness: .5 });
   for (const z of [2.55, -1.9, -3.0]) for (const s of [1, -1]) { const hub = new THREE.Group(), spin = new THREE.Group(); hub.position.set(s * 1.0, .5, z); if (s < 0) spin.scale.x = -1; spin.add(new THREE.Mesh(W.tyre, m.tyre), new THREE.Mesh(W.rim, rm)); spin.children[0].castShadow = true; hub.add(spin); G.add(hub); ud.wheels.push({ hub, spin, front: z > 2 }); }
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 9).rotateX(-Math.PI / 2), shadowMat()); sh.position.y = .022; G.add(sh);
-  ud.spec = { id: 'truck', W: 2.3, Len: L, tyre: .5, H: 3.3 }; return G;
+  ud.spec = { id: 'truck', W: 2.3, Len: L, tyre: .5, H: 3.3 }; return mergeCar(G, true);
 }
 // Auto-rickshaw
 export function buildRickshaw() {
@@ -391,5 +392,5 @@ export function buildRickshaw() {
   const b = (w, h, d, x, y, z, mt) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mt); o.position.set(x, y, z); G.add(o); }; b(.2, .16, .05, 0, .8, 1.14, ud.head); for (const s of [.5, -.5]) b(.12, .1, .04, s, .7, -1.3, ud.tail);
   ud.wheels = []; const W = wheelGeo(.24, .11, 'steel', 0); for (const [x, z] of [[0, .95], [.56, -.8], [-.56, -.8]]) { const hub = new THREE.Group(), spin = new THREE.Group(); hub.position.set(x, .24, z); spin.add(new THREE.Mesh(W.tyre, m.tyre), new THREE.Mesh(W.rim, m.disc)); hub.add(spin); G.add(hub); ud.wheels.push({ hub, spin, front: z > 0 }); }
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(2, 3.4).rotateX(-Math.PI / 2), shadowMat()); sh.position.y = .022; G.add(sh);
-  ud.spec = { id: 'rickshaw', W: 1.25, Len: 2.6, tyre: .24, H: 1.7 }; return G;
+  ud.spec = { id: 'rickshaw', W: 1.25, Len: 2.6, tyre: .24, H: 1.7 }; return mergeCar(G, true);
 }

@@ -1,6 +1,6 @@
 // Serves the game to this PC and relays phone-controller input over WebSockets.
 const http = require('http'), https = require('https'), fs = require('fs'), path = require('path');
-const os = require('os'), dgram = require('dgram'), { exec } = require('child_process');
+const os = require('os'), dgram = require('dgram'), { exec, spawn } = require('child_process');
 const { WebSocketServer } = require('ws');
 const QRCode = require('qrcode');
 const selfsigned = require('selfsigned');
@@ -116,6 +116,14 @@ async function certificate() {
   return c;
 }
 
+// Opens the game in its own window with a flag that asks for the fast graphics card: laptops otherwise tend to pick the basic one.
+function openGame() {
+  const url = `http://localhost:${PORT}`, at = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
+  const exe = ['Microsoft/Edge/Application/msedge.exe', 'Google/Chrome/Application/chrome.exe'].flatMap(e => at.map(a => path.join(a, e))).find(f => fs.existsSync(f));
+  if (!exe) return exec(`start "" ${url}`);
+  spawn(exe, ['--app=' + url, '--user-data-dir=' + path.join(__dirname, '.play'), '--force_high_performance_gpu', '--start-maximized', '--no-first-run', '--no-default-browser-check', '--disable-sync', '--autoplay-policy=no-user-gesture-required'], { detached: true, stdio: 'ignore' }).unref();
+}
+
 (async () => {
   if (HOSTED) { // the web host adds HTTPS in front of us
     http.createServer(handler).on('upgrade', upgrade).listen(PORT, '0.0.0.0', () => console.log('Apex Roads is running on port ' + PORT));
@@ -130,6 +138,6 @@ async function certificate() {
   b.listen(SPORT, '0.0.0.0');
   a.listen(PORT, '0.0.0.0', async () => {
     console.log(`\n  APEX ROADS is running\n\n  Play on this PC:  http://localhost:${PORT}\n  Phone addresses:  ${(await addresses()).map(x => `https://${x.ip}:${SPORT}`).join('\n                    ')}\n\n  Keep this window open while playing. Close it to stop the game.\n`);
-    if (process.argv.includes('--open')) exec(`start "" http://localhost:${PORT}`);
+    if (process.argv.includes('--open')) openGame();
   });
 })();

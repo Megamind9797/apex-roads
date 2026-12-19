@@ -21,8 +21,13 @@ export const GL = `
 float sh2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float sn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(sh2(i),sh2(i+vec2(1,0)),f.x),mix(sh2(i+vec2(0,1)),sh2(i+vec2(1,1)),f.x),f.y);}
 float sf2(vec2 p){return sn2(p)*.5+sn2(p*2.07+3.1)*.27+sn2(p*4.3+7.7)*.15+sn2(p*8.9+1.3)*.08;}
-vec3 nt(sampler2D t,sampler2D tn,vec2 x,out vec3 n){float l=sn2(x*.33)*8.,i=floor(l),f=fract(l);vec2 a=sin(vec2(3.,7.)*i),b=sin(vec2(3.,7.)*(i+1.)),dx=dFdx(x),dy=dFdy(x);
+vec3 ntg(sampler2D t,sampler2D tn,vec2 x,vec2 dx,vec2 dy,out vec3 n){
+#ifdef LITE
+  n=textureGrad(tn,x,dx,dy).xyz*2.-1.;return textureGrad(t,x,dx,dy).rgb;
+#endif
+  float l=sn2(x*.33)*8.,i=floor(l),f=fract(l);vec2 a=sin(vec2(3.,7.)*i),b=sin(vec2(3.,7.)*(i+1.));
   vec3 ca=textureGrad(t,x+a,dx,dy).rgb,cb=textureGrad(t,x+b,dx,dy).rgb;float k=smoothstep(.2,.8,f-.12*dot(ca-cb,vec3(1.)));n=mix(textureGrad(tn,x+a,dx,dy).xyz,textureGrad(tn,x+b,dx,dy).xyz,k)*2.-1.;return mix(ca,cb,k);}
+vec3 nt(sampler2D t,sampler2D tn,vec2 x,out vec3 n){return ntg(t,tn,x,dFdx(x),dFdy(x),n);}
 vec3 avg(sampler2D t){return textureLod(t,vec2(.5),12.).rgb;}
 vec3 rc(vec3 c,vec3 m,vec3 tg,float k){return mix(c,c/max(m,vec3(.004))*tg,k);}`;
 

@@ -39,6 +39,8 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
 #skill{position:absolute;right:30px;top:20px;text-align:right}#skill b{font-size:40px;display:block;line-height:1}#skill span{font-size:19px;color:#ffe08a}
 #msg{position:absolute;left:50%;top:21%;transform:translateX(-50%);font-size:52px;text-align:center;opacity:0;transition:opacity .15s;white-space:nowrap}#msg.on{opacity:1}
 #count{position:absolute;left:50%;top:36%;transform:translate(-50%,-50%);font-size:190px}
+#fps{position:absolute;left:50%;top:14px;transform:translateX(-50%);font-size:18px;font-weight:600;color:#fff;background:rgba(10,13,19,.5);padding:3px 10px;border-radius:6px}
+#gpu{font-size:14px;line-height:1.35;color:#ffd08a;margin-top:8px}
 #ctl{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);white-space:nowrap;font-size:15px;color:#e6eaef;opacity:.9;text-align:center}
 #over{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,9,14,.6)}#over .pan{min-width:340px;padding:26px 30px;display:flex;flex-direction:column;gap:10px}#over h1{font-size:50px}#over button{font-size:22px;padding:10px 16px;text-align:left}#over table{font-size:20px;border-spacing:18px 2px;margin-left:-18px}
 #err{position:fixed;inset:0;display:grid;place-items:center;background:#0d1016;text-align:center;padding:30px;font-size:22px}
@@ -51,14 +53,14 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
  <div id="logo" class="big">APEX <i>ROADS</i></div>
  <div id="car"><h2 id="brand"></h2><h1 id="cname" class="big"></h1><div id="stats"></div><div class="nav"><button id="prev" aria-label="Previous car">&#9664;</button><button id="next" aria-label="Next car">&#9654;</button><div id="cols"></div></div></div>
  <div id="side">
-  <div class="pan" id="pair"><h3 id="pt">Scan to drive with your phone</h3><p id="pp">Use the same Wi-Fi as this PC.</p><div id="pq"><div id="qr"></div><small id="url"></small><p id="cert" style="margin-bottom:8px">Your phone will warn about the connection once. Tap Advanced, then Proceed: the page is served by your own PC.</p><div class="row"><button id="alt"></button><select id="net" aria-label="Network"></select></div></div></div>
+  <div class="pan" id="pair"><h3 id="pt">Scan to drive with your phone</h3><p id="pp">Use the same Wi-Fi as this PC.</p><p id="gpu" hidden></p><div id="pq"><div id="qr"></div><small id="url"></small><p id="cert" style="margin-bottom:8px">Your phone will warn about the connection once. Tap Advanced, then Proceed: the page is served by your own PC.</p><div class="row"><button id="alt"></button><select id="net" aria-label="Network"></select></div></div></div>
  </div>
  <div id="bottom">
   <div class="pan opt"><label for="mode">Mode</label><select id="mode"><option value="free">Free roam</option><option value="race1">Race, 1 lap</option><option value="race3">Race, 3 laps</option></select>
    <label for="tod">Time</label><select id="tod"></select>
    <label for="trans">Gearbox</label><select id="trans"><option value="auto">Automatic</option><option value="seq">Paddle shift</option><option value="manual">Manual with clutch</option></select>
    <label for="traf">Traffic</label><select id="traf"><option value="0">None</option><option value="8">Light</option><option value="16">Normal</option><option value="26">Busy</option></select>
-   <label for="qual">Graphics</label><select id="qual"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
+   <label for="qual">Graphics</label><select id="qual"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
 <div id="tracks"></div><button id="go" class="big">DRIVE</button></div>
 </div>
 <div id="load" hidden><h1 class="big" id="lt"></h1><p id="lp"></p><div id="bar"><i></i></div></div>
@@ -66,7 +68,7 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
  <div id="tl"><div class="p big" id="pos"></div><div id="lap"></div><div id="time"></div><div id="best"></div></div>
  <div id="skill"><b class="big" id="sc"></b><span id="sn"></span></div>
  <canvas id="map" width="380" height="380"></canvas><canvas id="tach" width="500" height="500"></canvas>
- <div id="msg" class="big"></div><div id="count" class="big"></div><div id="ctl"></div>
+ <div id="msg" class="big"></div><div id="count" class="big"></div><div id="ctl"></div><div id="fps" hidden></div>
 </div>
 <div id="over" hidden><div class="pan"><h1 class="big" id="ot"></h1><div id="ob"></div><button id="resume">Resume</button><button id="restart">Restart</button><button id="quit">Change car or route</button></div></div>
 <div id="err" hidden></div>

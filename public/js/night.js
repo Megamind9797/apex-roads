@@ -10,6 +10,7 @@ const maps = () => T ||= {
   pool: tex(128, 256, (u, v) => { const x = (u - .5) * 2, y = 1 - v, w = .16 + y * .85; return Math.exp(-((x / w) ** 2) * 2.6) * Math.min(1, y * 7) * Math.max(0, 1 - y) ** 1.6 * (1 - Math.abs(x) ** 6); }, [1, .95, .86]),
   red: tex(64, 64, (u, v) => Math.max(0, 1 - Math.hypot(u - .5, v - .5) * 2) ** 2, [1, .06, .03]),
 };
+const hide = o => { o.layers.set(1); return o; };
 const add = (map, color = '#fff') => new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 let shared;
 export function nightKit(car, spec, player) {
@@ -17,8 +18,8 @@ export function nightKit(car, spec, player) {
   const L = spec.Len, f = car.userData.off ?? L / 2, b = f - L, y = spec.id === 'truck' ? .95 : .62, x = spec.W * .36, kit = { heads: [], tails: [] };
   const spr = (c, px, py, pz, list) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t.flare, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); s.position.set(px, py, pz); s.userData.c = new THREE.Color(c); s.renderOrder = 6; car.add(s); list.push(s); };
   for (const s of [1, -1]) { spr('#fff0d4', s * x, y, f + .1, kit.heads); spr('#ff2010', s * x, y + .12, b - .1, kit.tails); }
-  { const p = new THREE.Mesh(shared.poolG, player ? add(t.pool, '#777') : shared.pool); p.scale.set(player ? 9.5 : 8.5, 1, player ? 34 : 26); p.position.set(0, .05, f + (player ? 17 : 13)); p.renderOrder = 3; car.add(p); kit.pool = p; }
-  const r = new THREE.Mesh(shared.poolG, add(t.red)); r.scale.set(spec.W * 2.1, 1, 4.6); r.position.set(0, .05, b - 1.1); r.renderOrder = 3; car.add(r); kit.red = r;
+  { const p = new THREE.Mesh(shared.poolG, player ? add(t.pool, '#777') : shared.pool); p.scale.set(player ? 9.5 : 8.5, 1, player ? 34 : 26); p.position.set(0, .05, f + (player ? 17 : 13)); p.renderOrder = 3; car.add(hide(p)); kit.pool = p; }
+  const r = new THREE.Mesh(shared.poolG, add(t.red)); r.scale.set(spec.W * 2.1, 1, 4.6); r.position.set(0, .05, b - 1.1); r.renderOrder = 3; car.add(hide(r)); kit.red = r;
   const v = new THREE.Vector3(), d = new THREE.Vector3();
   kit.update = (cam, lights, brake) => { // flares fade as the lamps turn away from the camera
     car.getWorldDirection(d); v.copy(cam.position).sub(car.position); const dist = v.length(), c = v.normalize().dot(d), on = lights ? 1 : 0;

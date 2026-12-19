@@ -45,7 +45,7 @@ export function mirrorStreet(renderer, scene, hide, scale) {
       float mf=pow(1.-max(dot(normalize(cameraPosition-vW),vec3(0.,1.,0.)),0.),3.2);outgoingLight=outgoingLight*(1.-.5*${strength})+mr*(.05+.80*mf)*${strength};}`,
     render(camera) {
       renderer.getDrawingBufferSize(sz); const w = Math.max(64, sz.x * scale | 0), h = Math.max(64, sz.y * scale | 0); if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
-      cam.fov = camera.fov; cam.aspect = camera.aspect; cam.near = camera.near; cam.far = 700; cam.updateProjectionMatrix();
+      cam.fov = camera.fov; cam.aspect = camera.aspect; cam.near = camera.near; cam.far = 260; cam.updateProjectionMatrix();
       camera.getWorldDirection(l); cam.position.set(camera.position.x, -camera.position.y, camera.position.z); cam.up.set(0, 1, 0); cam.lookAt(cam.position.x + l.x, cam.position.y - l.y, cam.position.z + l.z); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
       mat.copy(bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
       const vis = hide.map(o => o.visible); hide.forEach(o => o.visible = false); const a = renderer.shadowMap.autoUpdate, tm = renderer.toneMapping; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NoToneMapping;

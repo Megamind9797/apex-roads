@@ -6,6 +6,7 @@ import { TOD } from './tracks.js';
 import { surf, skin, skyMap, SKY, model, GL, photograph, impostor as imp8 } from './scan.js';
 import { roomMaterial, mirrorStreet } from './cityfx.js';
 import { buildCar, TRAFFIC } from './cars.js';
+import { bake, twin, noMirror, instShadow } from './fast.js';
 import { clamp, mix, sstep, rng, noise, fbm, ridge, canvas, ctex, SURF, leafTex, facade, shops } from './tex.js';
 
 const V3 = THREE.Vector3, UP = new V3(0, 1, 0);
@@ -60,10 +61,10 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
   const photo = { map: await skyMap(SK), u: sk.u, gain: sk.gain };
   const sky = makeSky({ ...tod, photo, sun: sunDir, ground: night ? '#080a0d' : T.salt ? '#b9b2a3' : '#57513f' }), sun = sky.sun;
   installHaze(sun, tod.sunHaze, .0035);
-  scene.fog = new THREE.FogExp2(tod.haze, tod.dens); scene.add(sky.dome);
+  scene.fog = new THREE.FogExp2(tod.haze, tod.dens); sky.dome.userData.keep = 1; scene.add(sky.dome);
   const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(); es.add(sky.env); scene.environment = pm.fromScene(es, 0, 1, 6000).texture;
   scene.environmentIntensity = night ? (T.city ? 2.2 : 2.5) : 1.0;
-  const light = new THREE.DirectionalLight(tod.sunColor, tod.sunI); light.castShadow = Q.shadow > 0; light.shadow.mapSize.set(Q.shadow || 512, Q.shadow || 512);
+  const light = new THREE.DirectionalLight(tod.sunColor, tod.sunI); light.castShadow = Q.shadow > 0 && !(night && (T.city || Q.shadow < 4096)); light.shadow.mapSize.set(Q.shadow || 512, Q.shadow || 512);
   const SR = Q.shadowR; Object.assign(light.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 1, far: 700 }); light.shadow.bias = -.0004; light.shadow.normalBias = .06; light.shadow.radius = 2.2; scene.add(light, light.target); if (night) scene.add(new THREE.HemisphereLight(T.city ? '#6d7296' : '#5b6f9c', T.city ? '#ffb069' : '#1a1c20', T.city ? 1.5 : .28));
 
   const track = new Track(T), { n, ds, length } = track, updates = [], lodItems = [];
@@ -121,27 +122,35 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
   if (!T.city) {
     SF = { california: ['straw', 'sand', 'rock', .34, .90, .80], uk: ['grass', 'gravel', 'rock', .34, .75, .75], arizona: ['laterite', 'sand', 'strata', .30, .8, .15], kutch: ['cracked', 'sand', 'rock', .22, .9, .4], saputara: ['grass', 'laterite', 'rock', .34, .7, .8], dolomiti: ['grass', 'gravel', 'marble', .34, .72, .70] }[T.id];
     [gA, gB, gR] = await Promise.all(SF.slice(0, 3).map(n => surf(n, aniso)));
-    const tm = patch(std({ roughness: T.salt ? .7 : .95, metalness: 0 }), 'terrain' + T.id, s => {
+    const tm = patch(std({ roughness: T.salt ? .7 : .95, metalness: 0 }), 'terrain' + T.id + !!Q.lite, s => { if (Q.lite) s.defines = { ...s.defines, LITE: 1 };
       Object.assign(s.uniforms, { tA: { value: gA.map }, nA: { value: gA.normal }, tB: { value: gB.map }, nB: { value: gB.normal }, tR: { value: gR.map }, nR: { value: gR.normal } }); WPOS(s);
       rep(s, 'vertexShader', '#include <common>', '#include <common>\nattribute float aR,aS;varying float vR,vS;'); rep(s, 'vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\nvR=aR;vS=aS;');
       rep(s, 'fragmentShader', '#include <common>', `#include <common>
         varying float vR,vS;uniform sampler2D tA,nA,tB,nB,tR,nR;vec3 gN;float gRock;${GL}
         // scanned rock wrapped on three planes; returns colour and a world-space normal offset
-        vec3 rk(vec3 p,vec3 w,vec3 sg,out vec3 nn){vec3 c=vec3(0.),n;nn=vec3(0.);if(w.x>.04){c+=nt(tR,nR,p.zy,n)*w.x;nn+=vec3(0.,n.y,n.x)*w.x;}if(w.y>.04){c+=nt(tR,nR,p.xz,n)*w.y;nn+=vec3(n.x,0.,n.y)*w.y;}if(w.z>.04){c+=nt(tR,nR,p.xy,n)*w.z;nn+=vec3(n.x,n.y,0.)*w.z;}return c;}`);
+        vec3 rk(vec3 p,vec3 X,vec3 Y,float k,vec3 w,out vec3 nn){vec3 c=vec3(0.),n;nn=vec3(0.);p*=k;X*=k;Y*=k;if(w.x>.06){c+=ntg(tR,nR,p.zy,X.zy,Y.zy,n)*w.x;nn+=vec3(0.,n.y,n.x)*w.x;}if(w.y>.06){c+=ntg(tR,nR,p.xz,X.xz,Y.xz,n)*w.y;nn+=vec3(n.x,0.,n.y)*w.y;}if(w.z>.06){c+=ntg(tR,nR,p.xy,X.xy,Y.xy,n)*w.z;nn+=vec3(n.x,n.y,0.)*w.z;}return c;}`);
       rep(s, 'fragmentShader', '#include <map_fragment>', `
         vec2 p=vW.xz;vec3 wn=normalize(vWN);vec3 w=pow(abs(wn),vec3(5.));w/=w.x+w.y+w.z;float L=length(vViewPosition);
         float mac=.5+sf2(p*.011),mid=.5+sf2(p*.085+5.),far=smoothstep(25.,170.,L),vfar=smoothstep(350.,1600.,L);
-        vec3 mA=avg(tA),mB=avg(tB),mR=avg(tR),n1,n2,n3,n4;
-        vec3 A=mix(nt(tA,nA,p*${SF[3].toFixed(3)},n1),nt(tA,nA,p.yx*.061,n2),.22+.55*far);
-        A=rc(A,mA,mix(${G3(T.grass[0])},${G3(T.grass[1])},clamp(mac*1.3-.75+(mid-1.)*.5,0.,1.)),${SF[4].toFixed(2)})*mix(.80,1.20,clamp(mid-.5,0.,1.));
-        vec3 B=mix(nt(tB,nB,p*.36,n3),nt(tB,nB,p.yx*.07,n4),.2+.5*far);B=rc(B,mB,${G3(T.dirt)},.6)*mix(.85,1.15,clamp(mid-.5,0.,1.));
-        vec3 r1,r2,r3;vec3 C=rk(vW*.17,w,sign(wn),r1);vec3 C2=rk(vW*.031+3.7,w,sign(wn),r2);vec3 C3=rk(vW*.0062+1.3,w,sign(wn),r3);
-        C=mix(C,C2,.35+.45*far);C=mix(C,C3,.30+.5*vfar);C=rc(C,mR,${G3(mid2(T.rock))},${SF[5].toFixed(2)})*mix(.78,1.2,clamp(mac-.5,0.,1.));
+        vec3 X=dFdx(vW),Y=dFdy(vW),mA=avg(tA),mB=avg(tB),mR=avg(tR),n1=vec3(0.,0.,1.),n2=n1,n3=n1,n4=n1,r1=vec3(0.),r2=r1,r3=r1,A=vec3(0.),B=A,C=A;
+        float edge=1.-wn.y+(mid-1.)*.20;bool hasR=edge>${(T.rockAt[0] - .09).toFixed(2)},hasG=edge<${(T.rockAt[1] + .09).toFixed(2)};
         float kB=clamp(smoothstep(.98,1.14,mac*.45+mid*.55)${T.salt ? '*.35' : T.id === 'california' ? '*.35' : '*.65'}+smoothstep(4.5,.0,vR+(mid-1.)*7.),0.,1.);
         ${T.sea === 0 ? 'kB=max(kB,smoothstep(4.5,1.5,vW.y));' : T.salt ? 'kB=max(kB,smoothstep(1.2,.5,vW.y)*.6);' : ''}
+        if(hasG){
+        if(far<.99)A=ntg(tA,nA,p*${SF[3].toFixed(3)},X.xz*${SF[3].toFixed(3)},Y.xz*${SF[3].toFixed(3)},n1);A=mix(A,ntg(tA,nA,p.yx*.061,X.zx*.061,Y.zx*.061,n2),.22+.78*far);
+        A=rc(A,mA,mix(${G3(T.grass[0])},${G3(T.grass[1])},clamp(mac*1.3-.75+(mid-1.)*.5,0.,1.)),${SF[4].toFixed(2)})*mix(.80,1.20,clamp(mid-.5,0.,1.));
+        if(kB>.01){B=mix(ntg(tB,nB,p*.36,X.xz*.36,Y.xz*.36,n3),ntg(tB,nB,p.yx*.07,X.zx*.07,Y.zx*.07,n4),.2+.5*far);B=rc(B,mB,${G3(T.dirt)},.6)*mix(.85,1.15,clamp(mid-.5,0.,1.));}}
+        if(hasR){w=max(w-.05,0.);w/=w.x+w.y+w.z;
+        C=rk(vW,X,Y,.0062,w,r3);
+        #ifdef LITE
+        C=mix(C,rk(vW,X,Y,.06,w,r2),.6-.4*vfar);
+        #else
+        C=mix(rk(vW,X,Y,.031,w,r2),C,.30+.5*vfar);if(far<.99)C=mix(C,rk(vW,X,Y,.17,w,r1),.62*(1.-far));
+        #endif
+        C=rc(C,mR,${G3(mid2(T.rock))},${SF[5].toFixed(2)})*mix(.78,1.2,clamp(mac-.5,0.,1.));}
         // rock shows first where its own surface is high, so the edge breaks up naturally
         float rl=dot(C,vec3(.33))/max(dot(${G3(mid2(T.rock))},vec3(.33)),.01);
-        gRock=smoothstep(${T.rockAt[0].toFixed(2)},${T.rockAt[1].toFixed(2)},1.-wn.y+(mid-1.)*.20+(rl-1.)*.10);
+        gRock=hasR?(hasG?smoothstep(${T.rockAt[0].toFixed(2)},${T.rockAt[1].toFixed(2)},edge+clamp((rl-1.)*.10,-.09,.09)):1.):0.;
         vec3 g=mix(A,B,kB);${T.snow ? `float sn=smoothstep(${T.snow}.,${T.snow + 130}.,vW.y+(mid-1.)*90.)*smoothstep(.50,.78,wn.y+(rl-1.)*.25);` : ''}
         vec3 gn=mix(mix(n1,n2,.3*far),mix(n3,n4,.3*far),kB),rn=r1*(1.-far*.7)+r2*(1.1-vfar*.6)+r3*(.9+vfar*.5);
         gN=normalize(wn+mix(vec3(gn.x,0.,gn.y)*1.1*(1.-far*.7),rn*1.15,gRock));
@@ -154,7 +163,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
       for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { const a = cx + i, b = cz + j, x = a * cell - half, z = b * cell - half; pos.push(x, hf(a, b), z); const nx = hf(Math.max(0, a - 1), b) - hf(Math.min(N - 1, a + 1), b), nz = hf(a, Math.max(0, b - 1)) - hf(a, Math.min(N - 1, b + 1)), l = Math.hypot(nx, 2 * cell, nz); nor.push(nx / l, 2 * cell / l, nz / l); ar.push(rf(a, b)); }
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * (w + 1) + i; if (skip && skip(cx + i, cz + j)) continue; ix.push(k, k + w + 1, k + 1, k + 1, k + w + 1, k + w + 2); }
       if (!ix.length) continue;
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 1)); g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(ar.length), 1)); if (!skip) patches.push([g, cx, cz, w, h]); g.setIndex(ix); const m = mesh(g, tm, !skip && Q.shadow > 2048); m.matrixAutoUpdate = false;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 1)); g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(ar.length), 1)); if (!skip) patches.push([g, cx, cz, w, h]); g.setIndex(ix); const m = mesh(g, tm, !skip && Q.shadow > 1024); m.matrixAutoUpdate = false; m.userData.keep = 1;
     } };
     grid(GN, CELL, HALF, (a, b) => hgt[b * GN + a], (a, b) => Math.max(0, dist[b * GN + a] - track.limL - .5));
     // coarse land out to the horizon, kept under the detailed area
@@ -177,7 +186,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
       rep(s, 'fragmentShader', '#include <normal_fragment_maps>', `float wd=length(vViewPosition);vec2 a1=texture2D(wn,vW.xz*.045+tm*vec2(.02,.013)).xy-.5,a2=texture2D(wn,vW.xz*.0123-tm*vec2(.006,.009)).xy-.5,a3=texture2D(wn,vW.zx*.21+tm*.04).xy-.5;
         vec2 wv=(a1*${T.id === 'california' ? '1.' : '.22'}+a2*${T.id === 'california' ? '1.3' : '.15'}+a3*.4*smoothstep(90.,0.,wd))*mix(1.,.35,smoothstep(100.,1500.,wd));normal=normalize((viewMatrix*vec4(normalize(vec3(wv.x,1.,wv.y)),0.)).xyz);`);
     });
-    const w = mesh(new THREE.PlaneGeometry(10200, 10200).rotateX(-Math.PI / 2), wm); w.position.y = T.sea; w.renderOrder = 1; updates.push(t => tU.value = t);
+    const w = mesh(new THREE.PlaneGeometry(10200, 10200).rotateX(-Math.PI / 2), wm); w.userData.keep = 1; w.position.y = T.sea; w.renderOrder = 1; updates.push(t => tU.value = t);
   }
 
   /* ---------- extrusions along the road ---------- */
@@ -193,7 +202,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
   if (T.city) { LN[1] = [-.18, .12, 0, 0, Y]; LN.push([.18, .12, 0, 0, Y]); }
   const lane = T.city ? [2, 6] : [W / 2 - .2], wet = T.city ? (night ? .75 : .25) : T.id === 'saputara' ? .42 : 0;
   const hideM = [], mirror = T.city && Q.mirror ? mirrorStreet(renderer, scene, hideM, Q.mirror) : null;
-  const patina = await surf('asphalt', aniso), roadMat = std({ roughness: .9, metalness: 0 }); patch(roadMat, 'road' + T.id + night, s => {
+  const patina = await surf('asphalt', aniso), roadMat = std({ roughness: .9, metalness: 0 }); patch(roadMat, 'road' + T.id + night + !!Q.lite, s => { if (Q.lite) s.defines = { ...s.defines, LITE: 1 };
     Object.assign(s.uniforms, { tS: { value: asphalt.map }, nS: { value: asphalt.normal }, tD: { value: (gB || concrete).map }, tM: { value: patina.map }, nM: { value: patina.normal } }, mirror?.U); WPOS(s);
     if (mirror) rep(s, 'fragmentShader', '#include <opaque_fragment>', mirror.glsl('min(1.,rW*1.25+.16)', '(wn.xz*.06+(bl-1.)*.004)') + '\n#include <opaque_fragment>');
     rep(s, 'vertexShader', '#include <common>', '#include <common>\nvarying vec2 vRd;'); rep(s, 'vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\nvRd=uv;');
@@ -220,20 +229,22 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
     rep(s, 'fragmentShader', '#include <normal_fragment_maps>', `vec3 rn=rdN;vec3 wn=normalize(vWN+vec3(rn.x,0.,rn.y)*.34*(1.-rW)*smoothstep(60.,5.,dst));normal=normalize((viewMatrix*vec4(wn,0.)).xyz);`);
   });
   const sw = W + 1.5, prof = T.city ? [-W - 2.4, -W / 2, 0, W / 2, W + 2.4].map(l => [l, 0]) : [[-sw - 1, -.45], [-sw, -.03], [-W, 0], [-W / 2, .04], [0, .06], [W / 2, .04], [W, 0], [sw, -.03], [sw + 1, -.45]], CHUNK = length / Math.round(length / 160);
-  for (let s = 0; s < length - 1; s += CHUNK) { const g = strip(prof, s, s + CHUNK, T.city ? 2 : 3), m = mesh(g, roadMat); m.matrixAutoUpdate = false; hideM.push(m); }
+  for (let s = 0; s < length - 1; s += CHUNK) { const g = strip(prof, s, s + CHUNK, T.city ? 2 : 3), m = mesh(g, roadMat); m.matrixAutoUpdate = false; m.userData.keep = 1; hideM.push(m); }
   track.crown = T.city ? () => 0 : l => .06 - .06 * Math.min(1, Math.abs(l) / W) ** 1.6;
 
   /* ---------- instancing with distance switching ---------- */
-  const SEC = 80, bins = new Map();
-  const put = (type, x, y, z, ry = 0, sc = 1, tint = 1, sy = sc, tilt) => { const key = type + '|' + Math.floor(x / SEC) + '|' + Math.floor(z / SEC); let b = bins.get(key); if (!b) bins.set(key, b = { type, items: [] }); b.items.push([x, y, z, ry, sc, tint, sy, tilt]); };
+  const items = {}, put = (type, x, y, z, ry = 0, sc = 1, tint = 1, sy = sc, tilt) => (items[type] ||= []).push([x, y, z, ry, sc, tint, sy, tilt]);
+  const cells = (list, size) => { const m = new Map(); for (const i of list) { const k = Math.floor(i[0] / size) + '|' + Math.floor(i[2] / size); let b = m.get(k); if (!b) m.set(k, b = []); b.push(i); }
+    return [...m.values()].map(l => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const i of l) { x0 = Math.min(x0, i[0]); x1 = Math.max(x1, i[0]); z0 = Math.min(z0, i[2]); z1 = Math.max(z1, i[2]); } return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2, items: l }; }); };
   const dyn = [], camU = { value: new V3(0, -999, 0) };   // plants near the camera are swapped one by one between real mesh and photograph
   const flush = kinds => { const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
-    const byKind = {}; for (const b of bins.values()) { const K = kinds[b.type]; if (K.dyn) (byKind[b.type] ||= []).push(b); }
-    for (const [t, L] of Object.entries(byKind)) { const K = kinds[t]; dyn.push({ D: K.dyn, bins: L.map(b => ({ x: b.items.reduce((s, i) => s + i[0], 0) / b.items.length, z: b.items.reduce((s, i) => s + i[2], 0) / b.items.length, items: b.items })), warm: K.warm, m: K.near.map(([g, mt]) => { const im = new THREE.InstancedMesh(g, mt, K.cap || 160); im.setColorAt(0, c.set('#fff')); im.count = 0; im.frustumCulled = false; im.castShadow = K.cast !== false; im.receiveShadow = true; scene.add(im); return im; }) }); }
-    for (const b of bins.values()) { const K = kinds[b.type]; if (K.dyn && !K.far) continue; const cx = b.items.reduce((s, i) => s + i[0], 0) / b.items.length, cz = b.items.reduce((s, i) => s + i[2], 0) / b.items.length;
-      const make = (parts, cast) => parts.map(([g, mt]) => { const im = new THREE.InstancedMesh(g, mt, b.items.length); b.items.forEach(([x, y, z, ry, sc, t, sy, tilt], i) => { e.set(tilt?.[0] || 0, ry, tilt?.[1] || 0, 'YXZ'); m4.compose(new V3(x, y, z), q.setFromEuler(e), new V3(sc, sy, sc)); im.setMatrixAt(i, m4); im.setColorAt(i, c.setRGB(t, t, t * (K.warm ? 1 - (t - 1) * .5 : 1))); }); im.castShadow = cast; if (mt.userData.depth) im.customDepthMaterial = mt.userData.depth; im.receiveShadow = K.recv !== false; im.visible = false; im.computeBoundingSphere(); scene.add(im); return im; });
-      lodItems.push({ cx, cz, near: K.dyn ? [] : make(K.near, K.cast !== false), far: K.far ? make(K.far, !!K.farCast) : null, d0: K.d0 || 1e9, d1: K.d1 }); }
-    bins.clear(); };
+    for (const [t, all] of Object.entries(items)) { const K = kinds[t];
+      if (K.dyn) dyn.push({ D: K.dyn, bins: cells(all, 60), warm: K.warm, m: K.near.map(([g, mt]) => { const im = new THREE.InstancedMesh(g, mt = twin(mt), K.cap || 160); im.setColorAt(0, c.set('#fff')); im.count = 0; im.frustumCulled = false; im.castShadow = K.cast !== false; im.receiveShadow = true; scene.add(instShadow(im)); return im; }) });
+      if (K.dyn && !K.far) continue;
+      for (const b of cells(all, K.d1 >= 1500 ? 420 : K.d1 >= 800 ? 260 : K.d1 >= 250 ? 180 : 110)) { const cx = b.x, cz = b.z;
+      const make = (parts, cast) => parts.map(([g, mt]) => { const im = new THREE.InstancedMesh(g, mt = twin(mt), b.items.length); if (K.cast === false && K.near.length < 3 && !K.far) noMirror(im); b.items.forEach(([x, y, z, ry, sc, t, sy, tilt], i) => { e.set(tilt?.[0] || 0, ry, tilt?.[1] || 0, 'YXZ'); m4.compose(new V3(x, y, z), q.setFromEuler(e), new V3(sc, sy, sc)); im.setMatrixAt(i, m4); im.setColorAt(i, c.setRGB(t, t, t * (K.warm ? 1 - (t - 1) * .5 : 1))); }); im.castShadow = cast; if (mt.userData.depth) im.customDepthMaterial = mt.userData.depth; instShadow(im); im.receiveShadow = K.recv !== false; im.visible = false; im.computeBoundingSphere(); scene.add(im); return im; });
+      lodItems.push({ cx, cz, r: b.r, near: K.dyn ? [] : make(K.near, K.cast !== false), far: K.far ? make(K.far, !!K.farCast) : null, d0: K.d0 || 1e9, d1: K.d1 }); } }
+  };
 
   /* ---------- plants ---------- */
   await tick(.5, 'Growing the trees');
@@ -389,7 +400,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
 
   if (T.city) await city(); else landmarks();
   await tick(.88, 'Switching on the lights');
-  flush(kinds);
+  flush(kinds); bake(scene);
 
   /* ---------- landmarks ---------- */
   function lathe(pts, seg = 24) { return new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), seg); }
@@ -414,7 +425,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
       for (const [f, l] of [[.12, 1], [.6, -1]]) { const p = T.id === 'kutch' ? { ...track.point(f * length, l * 38), g: .9 } : spot(f * length, -outside * 30); if (p) { if (p.g === .9) p.g = Math.max(1, ground(p.x, p.z)); temple(p, 1); } }
       const hut = [[lathe([[2.6, -.5], [2.6, 2.5], [0, 2.5]], 20), sand], [lathe([[3.5, 2.2], [1.6, 3.9], [.25, 5.2], [0, 5.3]], 20), th], [box(1, 1.9, .2, 0, .95, 2.55), std({ color: '#2f5d7c' })], [new THREE.TorusGeometry(2.62, .1, 5, 24).rotateX(Math.PI / 2).translate(0, 1.5, 0), std({ color: '#fff4e0' })]]; kinds.hut = { near: hut, d1: 900 };
       for (let i = 0; i < (T.id === 'kutch' ? 46 : 30); i++) { const s = [.07, .28, .46, .7, .86][i % 5] * length + R() * 70, p = track.point(s, (i % 2 ? 1 : -1) * (19 + R() * 26)); if (roadDist(p.x, p.z) > 14 && slopeAt(p.x, p.z) < .5) put('hut', p.x, Math.max(ground(p.x, p.z), (T.sea ?? -9) + .2), p.z, R() * 6.28, .8 + R() * .4, .85 + R() * .3); }
-      if (T.id === 'kutch') { const tw = std({ color: '#eef0f0', roughness: .4 }); const bl = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28, x = Math.cos(a) * 1500 + R() * 200, z = Math.sin(a) * 1500; const t = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2, 80, 12).translate(0, 40, 0), tw); t.position.set(x, 0, z); scene.add(t); const b = new THREE.Group(); for (let k = 0; k < 3; k++) { const q = new THREE.Mesh(box(1.5, 38, .3, 0, 19), tw); q.rotation.z = k * 2.094; b.add(q); } b.position.set(x, 80, z); b.rotation.y = .6; scene.add(b); bl.push(b); } updates.push(t => bl.forEach((b, i) => b.rotation.z = t * .9 + i)); }
+      if (T.id === 'kutch') { const tw = std({ color: '#eef0f0', roughness: .4 }); const bl = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28, x = Math.cos(a) * 1500 + R() * 200, z = Math.sin(a) * 1500; const t = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2, 80, 12).translate(0, 40, 0), tw); t.position.set(x, 0, z); scene.add(t); const b = new THREE.Group(); for (let k = 0; k < 3; k++) { const q = new THREE.Mesh(box(1.5, 38, .3, 0, 19), tw); q.rotation.z = k * 2.094; b.add(q); } b.position.set(x, 80, z); b.rotation.y = .6; b.userData.keep = 1; scene.add(b); bl.push(b); } updates.push(t => bl.forEach((b, i) => b.rotation.z = t * .9 + i)); }
     }
   }
 
@@ -424,7 +435,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
     const KIND = ['brick', 'lime', 'glass', 'office', 'brown', 'white'], mat = {}, sectors = {}, shop = shops(night);
     for (const [i, k] of KIND.entries()) { const f = facade(k, 40 + i, false); mat[k] = roomMaterial(std({ map: f.map, roughnessMap: f.orm, metalnessMap: f.orm, roughness: 1, metalness: 1, emissive: '#fff', emissiveMap: f.glow, emissiveIntensity: night ? 1.5 : .5, envMapIntensity: k === 'glass' ? 1.6 : 1 }), k === 'glass' ? 'glass' : 'wall', night); }
     mat.shop = roomMaterial(std({ map: shop.map, emissive: '#fff', emissiveMap: shop.glow, emissiveIntensity: 1, roughness: .3 }), 'shop', night); mat.roof = std({ color: '#4a4845', roughness: .95 }); mat.trim = std({ map: concrete.map, color: '#b9ac96', roughness: .85 }); mat.walk = std({ map: concrete.map, normalMap: concrete.normal, color: '#a5a39e', roughness: .85 }); mat.dark = std({ color: '#3c2f26', roughness: .9 });
-    const cube = (m, x, y, z, w, h, d, tu = 28.8, tv = 28, faces = 0b111111) => { const key = m + '|' + Math.floor(x / 160) + '|' + Math.floor(z / 160), S = sectors[key] ||= { m, p: [], n: [], u: [], i: [] }; const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, y1 = y + h, r = k => Math.round(k / tu * 8) / 8 || .125;
+    const cube = (m, x, y, z, w, h, d, tu = 28.8, tv = 28, faces = 0b111111) => { const key = m + '|' + Math.floor(x / 520) + '|' + Math.floor(z / 520), S = sectors[key] ||= { m, p: [], n: [], u: [], i: [] }; const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, y1 = y + h, r = k => Math.round(k / tu * 8) / 8 || .125;
       [[[x0, z1], [x1, z1], [0, 0, 1], r(w)], [[x1, z1], [x1, z0], [1, 0, 0], r(d)], [[x1, z0], [x0, z0], [0, 0, -1], r(w)], [[x0, z0], [x0, z1], [-1, 0, 0], r(d)]].forEach(([a, b, nn, u], q) => { const k = S.p.length / 3, o = ((x * 7 + z * 3) | 0) % 8 / 8; S.p.push(a[0], y, a[1], b[0], y, b[1], b[0], y1, b[1], a[0], y1, a[1]); for (let c = 0; c < 4; c++) S.n.push(...nn); const V = m === 'shop' ? [0, 1] : [y / tv, y1 / tv]; S.u.push(o, V[0], o + u, V[0], o + u, V[1], o, V[1]); S.i.push(k, k + 1, k + 2, k, k + 2, k + 3); });
       const R2 = ['walk', 'trim', 'roof', 'dark'].includes(m) ? S : sectors['roof|' + key.split('|').slice(1).join('|')] ||= { m: 'roof', p: [], n: [], u: [], i: [] }, k = R2.p.length / 3; R2.p.push(x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0); R2.n.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0); R2.u.push(x0 / 4, z1 / 4, x1 / 4, z1 / 4, x1 / 4, z0 / 4, x0 / 4, z0 / 4); R2.i.push(k, k + 1, k + 2, k, k + 2, k + 3); };
     const block = (bx, bz) => { const cx = bx * 110 + 55, cz = bz * 80 + 40; cube('walk', cx, -.1, cz, 89, .28, 59, 4, 4); const far = Math.hypot(bx, bz), mid = Math.max(0, 1 - far / 8);
@@ -435,8 +446,8 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
     const E = 8; for (let a = -E; a < E; a++) for (let b = -E - 2; b < E + 2; b++) if (Math.hypot(a * 110, b * 80) < 900) block(a, b);
     // landmark spire on the skyline
     { const x = 55, z = -120; for (const [w, d, y, h] of [[60, 44, 0, 60], [46, 34, 60, 70], [36, 27, 130, 130], [26, 20, 260, 28], [14, 12, 288, 18]]) cube('lime', x, y, z, w, h, d); const sp = mesh(lathe([[5, 0], [4, 10], [2, 22], [.8, 26], [.3, 60], [0, 62]], 12), std({ color: '#b9bcc0', metalness: .8, roughness: .3, emissive: '#9ec5ff', emissiveIntensity: night ? .9 : 0 })); sp.position.set(x, 306, z); }
-    for (const k in sectors) { const S = sectors[k], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(S.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(S.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(S.u, 2)); g.setIndex(S.i); const m = mesh(g, mat[S.m], S.m !== 'walk'); m.matrixAutoUpdate = false; }
-    const am = std({ map: asphalt.map, normalMap: asphalt.normal, roughness: .85 - wet * .5 }); am.map = asphalt.map.clone(); am.normalMap = asphalt.normal.clone(); am.map.repeat.set(800, 800); am.normalMap.repeat.set(800, 800); am.map.needsUpdate = am.normalMap.needsUpdate = true; if (mirror) patch(am, 'street', s => { Object.assign(s.uniforms, mirror.U); WPOS(s); rep(s, 'fragmentShader', '#include <common>', '#include <common>\nuniform sampler2D tMir;uniform mat4 mMir;'); rep(s, 'fragmentShader', '#include <opaque_fragment>', mirror.glsl((.30 + wet * .5).toFixed(2), 'vec2(0.)') + '\n#include <opaque_fragment>'); }); const gp = mesh(new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), am); gp.position.y = -.035; hideM.push(gp);
+    for (const k in sectors) { const S = sectors[k], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(S.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(S.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(S.u, 2)); g.setIndex(S.i); const m = mesh(g, mat[S.m], S.m !== 'walk'); m.matrixAutoUpdate = false; m.userData.keep = 1; if (['walk', 'trim', 'dark', 'roof'].includes(S.m)) noMirror(m); }
+    const am = std({ map: asphalt.map, normalMap: asphalt.normal, roughness: .85 - wet * .5 }); am.map = asphalt.map.clone(); am.normalMap = asphalt.normal.clone(); am.map.repeat.set(800, 800); am.normalMap.repeat.set(800, 800); am.map.needsUpdate = am.normalMap.needsUpdate = true; if (mirror) patch(am, 'street', s => { Object.assign(s.uniforms, mirror.U); WPOS(s); rep(s, 'fragmentShader', '#include <common>', '#include <common>\nuniform sampler2D tMir;uniform mat4 mMir;'); rep(s, 'fragmentShader', '#include <opaque_fragment>', mirror.glsl((.30 + wet * .5).toFixed(2), 'vec2(0.)') + '\n#include <opaque_fragment>'); }); const gp = mesh(new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), am); gp.position.y = -.035; gp.userData.keep = 1; hideM.push(gp);
     // street furniture follows the kerb; open junctions are closed with race barriers
     const slab = (x, z) => { const a = Math.abs(((x % 110) + 110) % 110 - 55), b = Math.abs(((z % 80) + 80) % 80 - 40); return a < 44.4 && b < 29.4; };
     kinds.jersey = { near: [[new THREE.ExtrudeGeometry((() => { const s = new THREE.Shape(); s.moveTo(-.3, 0); s.lineTo(-.3, .1); s.lineTo(-.1, .4); s.lineTo(-.08, .95); s.lineTo(.08, .95); s.lineTo(.1, .4); s.lineTo(.3, .1); s.lineTo(.3, 0); return s; })(), { depth: 1.96, bevelEnabled: false }).translate(0, 0, -.98), conc]], d1: 500 };
@@ -449,7 +460,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
     kinds.tl = { near: [[mergeGeometries([new THREE.CylinderGeometry(.09, .11, 6.4, 8).translate(0, 3.2, 0), box(5.4, .12, .12, 2.6, 6.1)].map(g => g.toNonIndexed())), dk], [box(.4, 1.1, .3, 5, 5.7, 0), tl]], d1: 400 };
     let was = false; along(2, (s, p) => { track.point(s, -11.2, p); const on = slab(p.x, p.z); if (was && !on && Math.abs(p.k) < .002) { track.point(s - 2.5, -11, p); put('tl', p.x, .1, p.z, p.yaw + Math.PI + Math.PI); } was = on; });
     // parked cars
-    const ids = ['sedan', 'suv', 'hatch', 'cab']; let k = 0; along(21, (s, p) => { const side = R() < .5 ? 1 : -1, q = track.point(s, side * 11.6), q2 = track.point(s + 6, side * 11.6), q3 = track.point(s - 6, side * 11.6); if (k > 46 || R() < .5 || !slab(q.x, q.z) || !slab(q2.x, q2.z) || !slab(q3.x, q3.z)) return; k++; const t = TRAFFIC[ids[R() * 4 | 0]], c = buildCar(t, t.colors[R() * t.colors.length | 0], 1); track.point(s, side * 9.35, p); c.position.set(p.x, 0, p.z); c.rotation.y = p.yaw + (side > 0 ? Math.PI : 0); c.userData.tail.emissiveIntensity = c.userData.head.emissiveIntensity = .05; scene.add(c); lodItems.push({ cx: p.x, cz: p.z, near: [c], d1: 230, d0: 1e9 }); });
+    const ids = ['sedan', 'suv', 'hatch', 'cab']; let k = 0; along(21, (s, p) => { const side = R() < .5 ? 1 : -1, q = track.point(s, side * 11.6), q2 = track.point(s + 6, side * 11.6), q3 = track.point(s - 6, side * 11.6); if (k > 46 || R() < .5 || !slab(q.x, q.z) || !slab(q2.x, q2.z) || !slab(q3.x, q3.z)) return; k++; const t = TRAFFIC[ids[R() * 4 | 0]], c = buildCar(t, t.colors[R() * t.colors.length | 0], 1); track.point(s, side * 9.35, p); c.position.set(p.x, 0, p.z); c.rotation.y = p.yaw + (side > 0 ? Math.PI : 0); c.userData.tail.emissiveIntensity = c.userData.head.emissiveIntensity = .05; scene.add(c); lodItems.push({ cx: p.x, cz: p.z, near: [c], d1: 130, d0: 1e9 }); });
   }
 
   /* ---------- per-frame ---------- */
@@ -460,10 +471,10 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
       // keep the shadow box ahead of the car, snapped to texels so edges do not crawl
       tgt.copy(focus).addScaledVector(fwd, SR * .55); const tx = SR * 2 / light.shadow.mapSize.x; off.copy(sky.sun); const r = new V3().crossVectors(UP, off).normalize(), u = new V3().crossVectors(off, r), a = Math.round(tgt.dot(r) / tx) * tx - tgt.dot(r), b = Math.round(tgt.dot(u) / tx) * tx - tgt.dot(u); tgt.addScaledVector(r, a).addScaledVector(u, b);
       light.target.position.copy(tgt); light.position.copy(tgt).addScaledVector(sky.sun, 330);
-      lodT -= dt; if (lodT > 0) return; lodT = .12; camU.value.copy(cam.position); cam.getWorldDirection(off);
-      for (const K of dyn) { let n = 0; const cap = K.m[0].instanceMatrix.count; for (const b of K.bins) { if (Math.hypot(b.x - camU.value.x, b.z - camU.value.z) > K.D + 60) continue; for (const i of b.items) { const dx = i[0] - camU.value.x, dz = i[2] - camU.value.z; if (dx * dx + dz * dz >= K.D * K.D || dx * off.x + dz * off.z < -12 || n >= cap) continue;
+      lodT -= dt; if (lodT > 0) return; lodT = .1; camU.value.copy(cam.position); cam.getWorldDirection(off);
+      for (const K of dyn) { let n = 0; const cap = K.m[0].instanceMatrix.count; for (const b of K.bins) { if (Math.hypot(b.x - camU.value.x, b.z - camU.value.z) > K.D + b.r) continue; for (const i of b.items) { const dx = i[0] - camU.value.x, dz = i[2] - camU.value.z; if (dx * dx + dz * dz >= K.D * K.D || dx * off.x + dz * off.z < -12 || n >= cap) continue;
           i.m ||= new THREE.Matrix4().compose(new V3(i[0], i[1], i[2]), new THREE.Quaternion().setFromEuler(new THREE.Euler(i[7]?.[0] || 0, i[3], i[7]?.[1] || 0, 'YXZ')), new V3(i[4], i[6], i[4])); for (const m of K.m) { m.setMatrixAt(n, i.m); m.instanceColor.setXYZ(n, i[5], i[5], i[5] * (K.warm ? 1 - (i[5] - 1) * .5 : 1)); } n++; } }
         for (const m of K.m) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; } }
-      for (const L of lodItems) { const d = Math.hypot(L.cx - cam.position.x, L.cz - cam.position.z) - 42, n = d < L.d1 * Q.dist && d < L.d0, f = !n && L.far && d < L.d1; if (L.n !== n) { L.n = n; L.near.forEach(o => o.visible = n); } if (L.far && L.f !== f) { L.f = f; L.far.forEach(o => o.visible = !!f); } }
+      for (const L of lodItems) { const d = Math.hypot(L.cx - cam.position.x, L.cz - cam.position.z) - (L.r ?? 4), n = d < L.d1 * Q.dist && d < L.d0, f = !n && L.far && d < L.d1; if (L.n !== n) { L.n = n; L.near.forEach(o => o.visible = n); } if (L.far && L.f !== f) { L.f = f; L.far.forEach(o => o.visible = !!f); } }
     } };
 }
