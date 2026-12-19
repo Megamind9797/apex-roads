@@ -1,0 +1,186 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Apex Roads controller</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14171b"><meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+@font-face{font-family:BC;font-weight:600;src:url(/vendor/font/files/barlow-condensed-latin-600-normal.woff2)}
+@font-face{font-family:BC;font-weight:700;src:url(/vendor/font/files/barlow-condensed-latin-700-normal.woff2)}
+:root{--bg:#14171b;--pan:#1f242a;--line:#343b44;--ink:#eef1f4;--dim:#98a3af;--hot:#ff5a36;--ok:#4fd08a;--am:#ffbe3d}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:600 16px BC,system-ui,sans-serif;touch-action:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;background:var(--pan);border:1px solid var(--line);border-radius:8px;touch-action:none}
+button:active,button.on{background:var(--ink);color:#111;border-color:var(--ink)}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;gap:8px;padding:8px max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+#bar{display:flex;gap:6px;align-items:stretch;height:38px;flex:none}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:0 9px;color:var(--dim);background:var(--pan)}
+.seg button.on{background:var(--hot);color:#fff}
+#bar>button{padding:0 9px}.sp{flex:1}
+#dash{display:flex;align-items:baseline;justify-content:center;gap:5px;min-width:76px;font-weight:700;font-size:30px;line-height:38px;font-variant-numeric:tabular-nums}
+#dash small{font-size:13px;color:var(--dim)}
+#rpm{height:6px;flex:none;border-radius:3px;background:var(--pan);overflow:hidden}#rpm i{display:block;height:100%;width:100%;transform-origin:0 0;transform:scaleX(0);background:var(--ok)}
+#main{flex:1;display:flex;gap:12px;min-height:0}
+#L{flex:1.15;display:flex;gap:12px;min-width:0}#C{flex:.95;min-width:0;display:flex;align-items:center;justify-content:center;position:relative}#R{flex:1.15;display:flex;gap:10px;min-width:0}
+#wheelBox{flex:1;display:flex;align-items:center;justify-content:center;touch-action:none;min-width:0}
+#wheel{height:100%;max-width:100%;aspect-ratio:1;will-change:transform}
+#tilt{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;min-width:0}
+#tilt svg{width:100%;max-height:70%}
+.ped{flex:1;position:relative;border-radius:14px;border:1px solid var(--line);background:repeating-linear-gradient(0deg,#2a3037 0 10px,#1f242a 10px 20px);overflow:hidden;touch-action:none;min-width:0}
+.ped i{position:absolute;inset:0;transform-origin:0 100%;transform:scaleY(0);opacity:.85}
+.ped b{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:18px;letter-spacing:.04em;text-shadow:0 1px 3px #000}
+#gas{flex:1.2}#gas i{background:var(--ok)}#brk i{background:var(--hot)}#clu i{background:#5aa7ff}
+#gate{width:100%;height:100%;touch-action:none}
+#pad{display:flex;flex-direction:column;gap:10px;width:100%;height:100%}#pad button{flex:1;font-size:30px;font-weight:700}
+#gearBig{font-size:54px;font-weight:700;text-align:center;line-height:1}
+.ov{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px;z-index:5}
+.ov h1{font-size:34px;font-weight:700;line-height:1.05}.ov p{color:var(--dim);max-width:34em;font-size:17px;line-height:1.35}
+.go{background:var(--hot);border-color:var(--hot);color:#fff;font-size:24px;padding:14px 38px}
+#menu .row{display:flex;gap:12px;align-items:center;width:min(560px,90vw)}#menu .row span{flex:1;font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#menu .row button{width:74px;height:54px;font-size:26px}
+#toast{position:fixed;left:50%;top:56px;transform:translateX(-50%);background:var(--am);color:#1b1400;padding:8px 14px;border-radius:8px;z-index:9;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+#flash{position:fixed;inset:0;pointer-events:none;z-index:4;box-shadow:inset 0 0 70px 20px var(--hot);opacity:0}
+#rot{display:none;z-index:10}@media(orientation:portrait){#rot{display:flex}}
+@media(max-width:700px){#bar{font-size:14px}.seg button,#bar>button{padding:0 6px}#dash{min-width:60px;font-size:24px}}
+</style></head><body>
+<div id="app">
+ <div id="bar">
+  <div class="seg" id="steerSeg"><button data-v="tilt">Tilt</button><button data-v="wheel">Wheel</button></div>
+  <div class="seg" id="transSeg"><button data-v="auto">Auto</button><button data-v="seq">Paddles</button><button data-v="manual">Clutch</button></div>
+  <div class="sp"></div><div id="dash"><span id="spd">0</span><small>km/h</small></div><div class="sp"></div>
+  <button data-k="start" id="ign">Engine</button><button data-k="camera">View</button><button data-k="lights">Lights</button><button data-k="horn">Horn</button><button data-k="reset">Reset</button><button data-k="pause">Menu</button>
+ </div>
+ <div id="rpm"><i></i></div>
+ <div id="main">
+  <div id="L">
+   <div id="wheelBox"><svg id="wheel" viewBox="-100 -100 200 200"><circle r="84" fill="none" stroke="#0c0e11" stroke-width="24"/><circle r="84" fill="none" stroke="#2d343c" stroke-width="17"/><path d="M-10-84h20" stroke="#ff5a36" stroke-width="18"/><path d="M-76-8C-40-14-30-22 0-22S40-14 76-8L74 14C44 10 34 22 24 30L14 76H-14L-24 30C-34 22-44 10-74 14Z" fill="#20262c" stroke="#444d58" stroke-width="2"/><circle r="19" cy="2" fill="#14171b" stroke="#59636f" stroke-width="2"/></svg></div>
+   <div id="tilt"><svg viewBox="-110 -70 220 100"><path d="M-95 15A100 100 0 0 1 95 15" fill="none" stroke="#343b44" stroke-width="10" stroke-linecap="round"/><g id="needle"><circle cy="-52" cx="0" r="13" fill="#ff5a36"/></g></svg><button id="cal" style="padding:10px 18px">Set straight ahead</button></div>
+  </div>
+  <div id="C"></div>
+  <div id="R"><div class="ped" id="clu"><i></i><b>CLUTCH</b></div><div class="ped" id="brk"><i></i><b>BRAKE</b></div><div class="ped" id="gas"><i></i><b>GAS</b></div></div>
+ </div>
+</div>
+<div id="flash"></div><div id="toast"></div>
+<div class="ov" id="menu" hidden><h1>Pick your drive</h1>
+ <div class="row"><button data-k="carPrev">&#9664;</button><span id="mCar"></span><button data-k="carNext">&#9654;</button></div>
+ <div class="row"><button data-k="trackPrev">&#9664;</button><span id="mTrack"></span><button data-k="trackNext">&#9654;</button></div>
+ <button class="go" data-k="go">Drive</button></div>
+<div class="ov" id="wait" hidden><h1>Looking for the game</h1><p>Keep the game open on your PC, with both devices on the same Wi-Fi.</p></div>
+<div class="ov" id="hello"><h1>Your phone is the car</h1><p>Hold it sideways like a steering wheel. Gas and brake are under your right thumb.</p><button class="go" id="startBtn">Start</button></div>
+<div class="ov" id="rot"><h1>Turn your phone sideways</h1><p>If the screen does not turn, switch off rotation lock.</p></div>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const room=new URLSearchParams(location.search).get('r')||'';
+const store={get(k,d){try{return localStorage.getItem(k)||d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let steerMode=store.get('steer','tilt'),trans='auto',started=false,ws,peer=false,S={v:0,r:0,g:1,vib:0};
+const I={s:0,g:0,b:0,c:0};let last='';
+const send=o=>ws&&ws.readyState===1&&ws.send(JSON.stringify(o));
+function toast(m,ms=3500){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),ms)}
+
+/* connection */
+let dead=false;
+function connect(){
+  ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws?role=phone&room=${room}`);
+  ws.onopen=()=>{last=''};
+  ws.onmessage=e=>{const m=JSON.parse(e.data);
+    if(m.t==='peer'){peer=m.on;last='';ui();if(peer)send({t:'hello'})}
+    else if(m.t==='replaced'){dead=true;$('#wait').hidden=false;$('#wait h1').textContent='Another phone took over';$('#wait p').textContent='Reload this page to take control back.'}
+    else if(m.t==='s'){const menu=S.menu,tr=trans;S={...S,...m};trans=S.trans||trans;if(menu!==S.menu||tr!==trans)ui();draw()}
+    else if(m.t==='e')event(m)};
+  ws.onclose=()=>{peer=false;if(dead)return;ui();setTimeout(connect,900)};
+}
+/* Haptics: Android only. iPhones do not let web pages vibrate, so they rely on the red flash. */
+let busyUntil=0;const buzz=p=>{try{return navigator.vibrate&&navigator.vibrate(p)}catch{}};
+function event(m){
+  if(m.k==='hit'){const p=clamp(m.p,.1,1);busyUntil=performance.now()+120+p*420;buzz(p>.55?[220*p+80,40,120*p+30]:[60+p*180]);$('#flash').animate([{opacity:p},{opacity:0}],{duration:250+p*400})}
+  else if(m.k==='shift'){busyUntil=performance.now()+90;buzz(35)}
+  else if(m.k==='grind'){busyUntil=performance.now()+330;buzz([25,15,25,15,25,15,40]);toast('Press the clutch fully before you change gear',1800);lever(0)}
+  else if(m.k==='stall'){busyUntil=performance.now()+400;buzz([60,50,60,50,120]);toast('Stalled. Hold the clutch and tap Engine',4000)}
+}
+setInterval(()=>{ // engine and road feel: short pulses, longer and closer together with more throttle
+  if(!started||!peer||S.menu||document.hidden||performance.now()<busyUntil||S.vib<.04)return;
+  const on=Math.round(6+S.vib*34),gap=Math.round(46-S.vib*32),p=[];for(let t=0;t<200;t+=on+gap)p.push(on,gap);buzz(p)},200);
+
+/* steering */
+let zero=0,raw=0,gotTilt=false;
+function onTilt(e){
+  if(e.beta==null)return;gotTilt=true;
+  const R=Math.PI/180,b=e.beta*R,g=e.gamma*R,a=((screen.orientation&&screen.orientation.angle)??window.orientation??0)*R;
+  const ux=-Math.cos(b)*Math.sin(g),uy=Math.sin(b);            // world-up in phone axes
+  raw=Math.asin(clamp(-(ux*Math.cos(a)-uy*Math.sin(a)),-1,1)); // roll of the screen about your line of sight
+  if(steerMode==='tilt'){let s=(raw-zero)/(38*R);s=Math.abs(s)<.025?0:s-Math.sign(s)*.025;I.s=clamp(s,-1,1);$('#needle').setAttribute('transform',`rotate(${I.s*62} 0 48)`)}
+}
+$('#cal').onclick=()=>{zero=raw;toast('Straight ahead set',1200)};
+let wAng=0,wId=null,wPrev=0;const wb=$('#wheelBox');
+const wa=e=>{const r=wb.getBoundingClientRect();return Math.atan2(e.clientY-r.top-r.height/2,e.clientX-r.left-r.width/2)};
+wb.onpointerdown=e=>{if(wId!=null)return;wId=e.pointerId;wb.setPointerCapture(wId);wPrev=wa(e)};
+wb.onpointermove=e=>{if(e.pointerId!==wId)return;const a=wa(e);let d=a-wPrev;if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;wPrev=a;wAng=clamp(wAng+d,-2.1,2.1)};
+wb.onpointerup=wb.onpointercancel=e=>{if(e.pointerId===wId)wId=null};
+
+/* pedals: the higher your thumb sits on the pedal, the harder you press */
+function pedal(el,key){let id=null;const i=el.querySelector('i');
+  const set=v=>{I[key]=v;i.style.transform=`scaleY(${v})`},val=e=>{const r=el.getBoundingClientRect();set(clamp(.2+.8*(r.bottom-e.clientY)/(r.height*.62),.2,1))};
+  el.onpointerdown=e=>{id=e.pointerId;el.setPointerCapture(id);val(e)};el.onpointermove=e=>{if(e.pointerId===id)val(e)};
+  el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>{if(e.pointerId===id){id=null;set(0)}};return()=>{id=null;set(0)}}
+const rel=[pedal($('#gas'),'g'),pedal($('#brk'),'b'),pedal($('#clu'),'c')];
+addEventListener('blur',()=>rel.forEach(f=>f()));
+
+/* gearbox */
+const COL=[-60,-20,20,60],GATE={1:[0,-1],2:[0,1],3:[1,-1],4:[1,1],5:[2,-1],6:[2,1],'-1':[3,1]};
+let knob={x:0,y:0},sentGear=0,gearAt=0,onKnob=false;
+function drawKnob(){const k=$('#knob');k&&k.setAttribute('transform',`translate(${knob.x} ${knob.y})`)}
+function lever(g){sentGear=g;const p=GATE[g];knob=p?{x:COL[p[0]],y:p[1]*48}:{x:0,y:0};drawKnob()}
+function buildC(){const C=$('#C');
+  if(trans==='manual'){
+    C.innerHTML=`<svg id="gate" viewBox="-90 -82 180 164"><rect x="-86" y="-79" width="172" height="158" rx="16" fill="#1f242a" stroke="#343b44"/><path d="M-60-48V48M-20-48V48M20-48V48M60 0V48M-60 0H60" stroke="#07080a" stroke-width="17" stroke-linecap="round" fill="none"/>
+    <g fill="#98a3af" font-size="15" font-weight="700" text-anchor="middle">${Object.entries(GATE).map(([g,[c,y]])=>`<text x="${COL[c]}" y="${y<0?-64:75}">${g<0?'R':g}</text>`).join('')}</g><g id="knob"><circle r="17" fill="#0c0e11"/><circle r="15" fill="#d9dde2"/><circle r="9" fill="#b3bac2"/></g></svg>`;
+    const g=$('#gate');let id=null;
+    const mv=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(g.getScreenCTM().inverse());
+      let x=clamp(p.x,-60,60),y=clamp(p.y,-48,48);
+      const c=COL.reduce((a,b)=>Math.abs(b-x)<Math.abs(a-x)?b:a);
+      if(Math.abs(knob.y)>13&&Math.abs(y)>13&&Math.sign(y)===Math.sign(knob.y))x=knob.x; // stay in the slot
+      else if(Math.abs(y)>13)x=c;else y=0;
+      if(x===60&&y<0)y=0;
+      knob={x,y};drawKnob();
+      let n=0;if(Math.abs(y)>33)n=+Object.keys(GATE).find(k=>COL[GATE[k][0]]===x&&GATE[k][1]===Math.sign(y))||0;
+      if(n!==sentGear){sentGear=n;gearAt=performance.now();send({t:'gear',g:n})}};
+    g.onpointerdown=e=>{id=e.pointerId;onKnob=true;g.setPointerCapture(id);mv(e)};g.onpointermove=e=>{if(e.pointerId===id)mv(e)};
+    g.onpointerup=g.onpointercancel=e=>{if(e.pointerId!==id)return;id=null;onKnob=false;lever(sentGear)};lever(S.g);
+  }else if(trans==='seq'){C.innerHTML='<div id="pad"><button data-k="up">+</button><div id="gearBig">N</div><button data-k="down">&minus;</button></div>';bind(C)}
+  else{C.innerHTML='<div id="pad"><button data-g="-1">R</button><button data-g="0">N</button><button data-g="1">D</button></div>';C.querySelectorAll('button').forEach(b=>b.onpointerdown=()=>{send({t:'gear',g:+b.dataset.g});buzz(20)})}
+}
+function bind(root){root.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=()=>{send({t:'btn',k:b.dataset.k});busyUntil=performance.now()+40;buzz(18)};b.onpointerup=b.onpointercancel=()=>{if(b.dataset.k==='horn')send({t:'btn',k:'hornOff'})}})}
+bind(document.body);
+$$('#steerSeg button').forEach(b=>b.onclick=()=>{setSteer(b.dataset.v)});
+$$('#transSeg button').forEach(b=>b.onclick=()=>{trans=b.dataset.v;send({t:'mode',trans});ui()});
+function setSteer(v){steerMode=v;store.set('steer',v);I.s=0;wAng=0;if(v==='tilt')checkTilt();ui()}
+function checkTilt(){if(!started)return;setTimeout(()=>{if(steerMode==='tilt'&&!gotTilt){toast(window.isSecureContext?'No tilt sensor found. Using the wheel instead.':'Tilt needs the secure QR code. Using the wheel instead.',5000);setSteer('wheel')}},1500)}
+let built='';
+function ui(){
+  $$('#steerSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===steerMode));$$('#transSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===trans));
+  $('#wheelBox').hidden=steerMode!=='wheel';$('#tilt').hidden=steerMode!=='tilt';
+  const man=trans==='manual',c=$('#clu');c.hidden=!man;
+  // tilt frees the left thumb, so the clutch goes there; otherwise it sits with the other pedals
+  if(steerMode==='tilt'&&man){if(c.parentNode.id!=='L')$('#L').prepend(c)}else if(c.parentNode.id!=='R')$('#R').prepend(c);
+  if(built!==trans){built=trans;buildC()}
+  if(!dead)$('#wait').hidden=peer;$('#menu').hidden=!S.menu;
+}
+const G=g=>g<0?'R':g===0?'N':g;
+function draw(){
+  $('#spd').textContent=Math.round(S.v);const i=$('#rpm i');i.style.transform=`scaleX(${clamp(S.r,0,1)})`;i.style.background=S.r>.93?'var(--hot)':S.r>.8?'var(--am)':'var(--ok)';
+  $('#ign').style.background=S.st?'var(--hot)':'';const b=$('#gearBig');if(b)b.textContent=G(S.g);
+  if(trans==='manual'&&!onKnob&&S.g!==sentGear&&performance.now()-gearAt>450)lever(S.g);if(trans==='auto')$$('#C [data-g]').forEach(x=>x.classList.toggle('on',Math.sign(S.g)===+x.dataset.g));
+  if(S.menu){$('#mCar').textContent=S.car||'';$('#mTrack').textContent=S.track||''}
+}
+function loop(){
+  if(steerMode==='wheel'){if(wId==null)wAng*=.86;$('#wheel').style.transform=`rotate(${wAng}rad)`;I.s=clamp(wAng/1.75,-1,1)}
+  const m=`{"t":"i","s":${I.s.toFixed(3)},"g":${I.g.toFixed(2)},"b":${I.b.toFixed(2)},"c":${I.c.toFixed(2)}}`;
+  if(started&&m!==last&&ws.readyState===1&&ws.bufferedAmount<2000){ws.send(m);last=m}requestAnimationFrame(loop)}
+$('#startBtn').onclick=async()=>{
+  try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch{}
+  addEventListener('deviceorientation',onTilt);
+  started=true;$('#hello').hidden=true;buzz(40);checkTilt();setTimeout(()=>{if(gotTilt)zero=Math.abs(raw)<.35?raw:0},1200);
+  try{await document.documentElement.requestFullscreen({navigationUI:'hide'});await screen.orientation.lock('landscape')}catch{}
+  const wake=async()=>{try{await navigator.wakeLock.request('screen')}catch{}};wake();document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();else rel.forEach(f=>f())})};
+document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+ui();connect();loop();
+</script></body></html>
