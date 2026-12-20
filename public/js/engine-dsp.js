@@ -4,6 +4,7 @@ const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // firing order as [crank position 0..1 over two turns, bank]; pipe = header lengths per bank (m); the rest is voicing
 const even = (n, banks) => Array.from({ length: n }, (_, i) => [i / n, banks[i % banks.length]]);
 const VOICE = {
+  i4: { fire: even(4, [0]), pipe: [.78], tail: 1.7, len: 18, rasp: .62, bright: 1.1, low: .7, uneven: .12, gain: 1.05 },
   flat6: { fire: even(6, [0, 1]), pipe: [.62, .79], tail: 1.55, len: 19, rasp: .55, bright: 1.15, low: .75, uneven: .13, gain: 1 },
   v6: { fire: even(6, [0, 1]), pipe: [.70, .78], tail: 1.9, len: 24, rasp: .35, bright: .85, low: .9, uneven: .10, gain: 1 },
   v8: { fire: even(8, [0, 1]), pipe: [.58, .66], tail: 1.35, len: 20, rasp: .6, bright: 1.25, low: .7, uneven: .10, gain: .95 },

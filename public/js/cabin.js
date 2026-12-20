@@ -81,7 +81,7 @@ export function buildCabin(car, c, right, colour) {
     const row = (y, k, val) => { x.textAlign = 'left'; x.fillStyle = '#9aa4b0'; x.fillText(k, 760, y); x.fillStyle = glow; x.textAlign = 'right'; x.fillText(val, 980, y); }; row(130, 'Throttle', Math.round(v.load * 100) + '%'); row(190, 'Brake', Math.round(v.brakeOn * 100) + '%'); row(250, 'G-force', (Math.hypot(v.accX, v.accY) / 9.81).toFixed(1));
   };
   let t0 = 0, n = 0; G.visible = false; if (ud.inside) ud.inside.seats.scale.x = side; ud.driver?.place(side);
-  Object.assign(G.userData, { eye, centre(on) { mir.visible = on; }, show(on) { G.visible = on; ud.inside?.out.forEach(o => o.visible = !on); ud.driver?.view(on); },
+  Object.assign(G.userData, { eye, centre(on) { mir.visible = on; }, show(on) { G.visible = on; ud.inside?.out.forEach(o => o.visible = !on); ud.inside?.in?.forEach(o => o.visible = on); ud.driver?.view(on); },
     night(on) { G.traverse(o => { const m = o.material; if (m?.envMapIntensity != null) { m.envMapIntensity = on ? .22 : ei; m.emissiveIntensity = on ? .12 : 2.6; } }); lit.forEach(m => m.color.setScalar(on ? .55 : 1.15)); ud.driver?.night(on); },
     update(v, steer, map, dt, info) {
       spin.rotation.z = (ud.driver ? ud.driver.st : steer) * 2.1; if ((t0 -= dt) > 0) return; t0 = 1 / 30; dial(clu.getContext('2d'), 1024, 400, v); cluT.needsUpdate = true; if (n++ % 6) return;
@@ -116,12 +116,12 @@ export class Mirrors {
         #include <colorspace_fragment>
       }` })); this.pane.frustumCulled = false; this.over.add(this.pane);
   }
-  attach(body) { for (const x of this.glass) body.add(x.ring, x.o); }
+  attach(body) { const own = this.car.userData.inside?.in; for (const x of this.glass) { body.add(x.ring, x.o); if (own && this.car.userData.real) { own.push(x.ring, x.o); x.ring.visible = x.o.visible = false; } } }
   render(inside, hide, far) { // draws one view; from inside, the centre and door mirrors take turns
     const R = this.r; this.n++; const door = inside && this.n % 2 === 0, cam = door ? this.cDoor : this.cMid, rt = door ? this.door : this.mid; if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
     cam.matrixWorld.multiplyMatrices(this.car.matrixWorld, cam.matrix); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
-    for (const x of this.glass) { const d = inside && x.main, U = x.o.material.uniforms; if (x.d !== d) { x.d = d; U.t.value = d ? this.door.texture : this.mid.texture; d ? U.c.value.set(0, 1, 0, 1) : U.c.value.copy(x.crop); } x.o.visible = false; }
-    const vis = hide.map(o => o.visible); hide.forEach(o => o.visible = false); const a = R.shadowMap.autoUpdate, tm = R.toneMapping; R.shadowMap.autoUpdate = false; R.toneMapping = THREE.NoToneMapping; R.setRenderTarget(rt); R.clear(); R.render(this.scene, cam); R.setRenderTarget(null); R.shadowMap.autoUpdate = a; R.toneMapping = tm; hide.forEach((o, i) => o.visible = vis[i]); this.glass.forEach(x => x.o.visible = true);
+    for (const x of this.glass) { const d = inside && x.main, U = x.o.material.uniforms; if (x.d !== d) { x.d = d; U.t.value = d ? this.door.texture : this.mid.texture; d ? U.c.value.set(0, 1, 0, 1) : U.c.value.copy(x.crop); } x.was = x.o.visible; x.o.visible = false; }
+    const vis = hide.map(o => o.visible); hide.forEach(o => o.visible = false); const a = R.shadowMap.autoUpdate, tm = R.toneMapping; R.shadowMap.autoUpdate = false; R.toneMapping = THREE.NoToneMapping; R.setRenderTarget(rt); R.clear(); R.render(this.scene, cam); R.setRenderTarget(null); R.shadowMap.autoUpdate = a; R.toneMapping = tm; hide.forEach((o, i) => o.visible = vis[i]); this.glass.forEach(x => x.o.visible = x.was);
   }
   overlay(w, h, pr) { const W = clamp(w * .30, 250, 620), H = W / 3.45; this.oc.left = 0; this.oc.right = w; this.oc.top = h; this.oc.bottom = 0; this.oc.updateProjectionMatrix(); this.pane.scale.set(W, H, 1); this.pane.position.set(w / 2, h - H / 2 - 8, 0); this.pane.material.uniforms.px.value.set(W * pr, H * pr); const R = this.r, a = R.autoClear; R.autoClear = false; R.setRenderTarget(null); R.render(this.over, this.oc); R.autoClear = a; }
 }

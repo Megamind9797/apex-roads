@@ -5,8 +5,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CARS, TRAFFIC, buildCar, buildTruck, buildRickshaw } from './cars.js';
+import { fetchCar, has } from './real.js';
 import { noMirror } from './fast.js';
 import { TRACKS, TOD, trackById } from './tracks.js';
 import { buildWorld } from './world.js';
@@ -157,15 +157,14 @@ function button(k) {
 
 /* ---------- menu ---------- */
 const G = { state: 'boot', bot: +QUERY.get('bot') || 0 }; let snd = new Sound(), show; window.G = G;
-const models = {};   // optional real models dropped into public/models
-async function modelFor(c) { if (c.id in models) return models[c.id]; models[c.id] = null; try { G.have ||= await (await fetch('/api/models')).json(); if (G.have.includes(c.id)) models[c.id] = (await new GLTFLoader().loadAsync(`/models/${c.id}.glb`)).scene; } catch (e) { console.warn('model', c.id, e); } return models[c.id]; }
-async function playerCar(c, col) { const g = buildCar(c, c.colors[col] || c.colors[0]), m = await modelFor(c); if (!m) return g; const o = m.clone(true), b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()), k = c.Len / Math.max(s.z, s.x), w = new THREE.Group(); if (s.x > s.z) o.rotation.y = Math.PI / 2; o.scale.multiplyScalar(k); const b2 = new THREE.Box3().setFromObject(o), q = b2.getCenter(new THREE.Vector3()); o.position.sub(new THREE.Vector3(q.x, b2.min.y, q.z)); g.children.forEach(x => x.visible = x === g.userData.contact); o.traverse(x => { if (x.isMesh) x.castShadow = true; }); w.add(o); g.add(w); return g; }
+async function playerCar(c, col) { if (c.model) await fetchCar(c.model); return buildCar(c, c.colors[col] || c.colors[0]); }
+const farCars = l => Promise.all([...new Set(l.map(c => c.model).filter(Boolean))].map(m => fetchCar(m, 1)));   // light copies for rivals and friends
 function buildMenu() {
   const s = new THREE.Scene(), sky = makeSky({ sun: [-.62, .20, -.55], zenith: '#22406e', horizon: '#f0b892', sunColor: '#ffb070', clouds: .5, ground: '#2a2422' }); s.add(sky.dome); sky.dome.material.uniforms.gain.value = 1;
   const e = new THREE.Scene(); e.add(sky.env); const soft = (w, h, x, y, z, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(i, i, i), side: 2 })); m.position.set(x, y, z); m.lookAt(0, 0, 0); e.add(m); }; soft(14, 3, 6, 9, 7, 5); soft(3, 10, -11, 4, 4, 3);
   s.environment = new THREE.PMREMGenerator(renderer).fromScene(e, 0, .1, 6000).texture;
   const l = new THREE.DirectionalLight('#ffc596', 3.2); l.position.set(-9, 4.6, -7); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); Object.assign(l.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); l.shadow.normalBias = .03; const k = new THREE.DirectionalLight('#dfe9ff', 1.5); k.position.set(5, 6, 8); s.add(l, k);
-  const f = new THREE.Mesh(new THREE.CircleGeometry(2500, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3b3836', roughness: .42, metalness: .1 })); f.receiveShadow = true; s.add(f); s.fog = null;
+  const f = new THREE.Mesh(new THREE.CircleGeometry(2500, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#34302e', roughness: .82, metalness: 0 })); f.receiveShadow = true; s.add(f); s.fog = new THREE.Fog('#e3b697', 14, 130);
   show = { s, sky, car: null, yaw: 0, drag: 0 };
   $('#tod').innerHTML = Object.entries(TOD).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join('');
   $('#tracks').innerHTML = TRACKS.map(t => `<button class="tc" data-id="${t.id}" style="background-image:url(/img/${t.id}.jpg)"><div><b>${t.name}</b><span>${t.place}</span></div></button>`).join(''); $('#tracks').querySelectorAll('button').forEach(b => b.onclick = () => pickTrack(b.dataset.id));
@@ -178,7 +177,7 @@ async function pickCar(id, col) {
   const c = CARS.find(c => c.id === id) || CARS[0]; if (c.id !== opt.car) opt.color = 0; opt.car = c.id; if (col != null) opt.color = col; save();
   $('#brand').textContent = c.brand; $('#cname').textContent = c.name; const t100 = accel(c); $('#stats').innerHTML = [[Math.round(c.power * 1.341), 'hp'], [c.top, 'km/h top'], [t100.toFixed(1) + 's', '0-100'], [c.mass, 'kg']].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('');
   $('#cols').innerHTML = c.colors.map((k, i) => `<button style="background:${k}" class="${i === opt.color ? 'sel' : ''}" aria-label="Colour ${i + 1}"></button>`).join(''); $('#cols').querySelectorAll('button').forEach((b, i) => b.onclick = () => pickCar(c.id, i));
-  const r = ++carReq, m = await playerCar(c, opt.color); if (r !== carReq) return; if (show.car) show.s.remove(show.car); show.car = m; show.s.add(m); tellRoom(); m.userData.wheels.forEach(w => { if (w.front) w.hub.rotation.y = .38; });
+  const r = ++carReq, m = await playerCar(c, opt.color); if (r !== carReq) return; if (show.car) show.s.remove(show.car); show.car = m; show.s.add(m); tellRoom(); m.userData.wheels.forEach(w => { if (w.front) w.hub.rotation.y = .38; }); const i = CARS.indexOf(c); for (const k of [1, CARS.length - 1]) { const n = CARS[(i + k) % CARS.length]; if (n.model) fetchCar(n.model); }
 }
 const accCache = {}; function accel(c) { if (accCache[c.id]) return accCache[c.id]; const v = new Vehicle(c); let t = 0; while (v.kmh < 100 && t < 12) { v.step(1 / 60, { steer: 0, gas: 1, brake: 0, clutch: 0, hand: 0, tc: 1 }, { grip: 1, slope: 0, rough: 0 }, () => { }); t += 1 / 60; } return accCache[c.id] = t; }
 function pickTrack(id) { if (net.room && !net.host) return; opt.track = trackById(id).id; save(); document.querySelectorAll('.tc').forEach(b => b.classList.toggle('sel', b.dataset.id === opt.track)); tellRoom(); }
@@ -197,7 +196,7 @@ async function go() {
       G.v = new Vehicle(c); G.v.setTrans(opt.trans); G.car = await playerCar(c, opt.color); W.scene.add(G.car); G.lane = (T.side === 'right' ? 1 : -1) * (T.city ? 2 : T.halfW / 2 - .2);   // own lane = -lane laterally
       G.lights = W.night; G.beam = W.night ? headBeam(G.car, c, Q.shadow > 1024) : null; if (G.beam && PL.length) G.beam.castShadow = false; G.kit = nightKit(G.car, c, true); rig(W, T, c); snd.space(!!T.city); };
     if (gang.length > 1) { PL = gang.map(seatFor); cars = []; for (const p of PL) { use(p); await seat(CARS.find(c => c.id === opt.car) || CARS[0]); if (loud) { snd.init(G.v.spec); snd.space(!!T.city); } } use(PL[0]); } else await seat(c);
-    if (G.mp) { cars = []; G.rivals = []; crowd(); } else { spawnTraffic(); if (G.race) spawnRivals(); } mapBase(); each(i => respawn(G.mp ? gridSpot() : G.race ? -7 * 6 - 8 - i * 6 : -18 - i * 8)); if (PL.length) PL.forEach(p => { p.c = local(p); });
+    if (G.mp) { cars = []; G.rivals = []; await farCars(net.room.players.map(p => CARS.find(c => c.id === p.car) || CARS[0])); crowd(); } else { spawnTraffic(); if (G.race) { await farCars(rivalCars()); spawnRivals(); } } mapBase(); each(i => respawn(G.mp ? gridSpot() : G.race ? -7 * 6 - 8 - i * 6 : -18 - i * 8)); if (PL.length) PL.forEach(p => { p.c = local(p); });
     $('#bar i').style.width = '96%'; setupPost(W.scene); renderer.toneMappingExposure = W.tod.exposure; { const g = W.night ? [[1.03, 1, .97], [-.004, 0, .014]] : W.tod.warm ? [[1.05, 1, .90], [-.006, .002, .020]] : [[1.02, 1, .97], [-.006, .002, .013]]; finalPass.uniforms.tone.value.set(...g[0]); finalPass.uniforms.shade.value.set(...g[1]); if (composer.glow) composer.glow.threshold = W.night ? 1.15 : 2.2; } renderer.shadowMap.needsUpdate = true;
     each(() => { frameWorld(0, 1 / 60); if (!PL.length) { dent(.1, G.car.position.x, G.car.position.z); repair(); } }); fx.bits.count = 1; W.scene.updateMatrixWorld(true); firstShine(); await warm(W); fx.bits.count = 0;
   } catch (e) { console.error(e); $('#err').hidden = false; $('#err').textContent = 'The route could not be loaded. Reload the page and try Graphics: Low. (' + e.message + ')'; return; }
@@ -267,7 +266,8 @@ function addCar(g, o) { g.userData.tail.emissiveIntensity = G.W.night ? 1.2 : .2
 const laneFor = dir => { const T = G.W.T, l = T.city ? (Math.random() < .5 ? 2 : 6) : T.halfW / 2 - .1; return -dir * (T.side === 'right' ? 1 : -1) * l; };
 function spawnTraffic() { cars = []; const T = G.W.T, n = T.speed ? 0 : G.race ? Math.min(opt.traf, 6) : opt.traf; for (let i = 0; i < n; i++) { const k = T.traffic[i % T.traffic.length], slow = k === 'rick' ? .62 : /truck|india/.test(k) ? .8 : 1; const c = addCar(makeTraffic(k), { slow, kind: 'traffic' }); place(c, 70 + i / n * 560); } }
 function place(c, ahead) { c.dir = Math.random() < .5 ? 1 : -1; const b = PL.length && G.state === 'drive' ? val(PL[Math.random() * PL.length | 0], 'loc').s : G.loc ? G.loc.s : 0; c.s = b + ahead; c.lat = c.home = laneFor(c.dir); c.cruise = (14 + Math.random() * 8) * c.slow; c.v = c.cruise; c.vl = c.yo = c.yr = 0; c.hurt = 0; c.near = 99; }
-function spawnRivals() { const pool = CARS.filter(c => c.id !== opt.car), me = G.v.spec.power / G.v.spec.mass; pool.sort((a, b) => Math.abs(a.power / a.mass - me) - Math.abs(b.power / b.mass - me)); const N = ['Maya', 'Arjun', 'Luca', 'Keiko', 'Owen', 'Zara']; G.rivals = N.map((name, i) => { const s = pool[i], c = addCar(buildCar(s, s.colors[i % s.colors.length], 1), { kind: 'rival', name, skill: .80 + i * .028, spec: s }); c.s = -8 - i * 6; c.home = c.lat = (i % 2 ? -1 : 1) * Math.abs(G.lane); c.prog = c.s; return c; }); }
+const rivalCars = () => { const me = G.v.spec.power / G.v.spec.mass, d = c => Math.abs(c.power / c.mass - me) + (c.model ? 0 : .12); return CARS.filter(c => c.id !== opt.car).sort((a, b) => d(a) - d(b)).slice(0, 6); };   // closest match first, real models before drawn ones
+function spawnRivals() { const pool = rivalCars(), N = ['Maya', 'Arjun', 'Luca', 'Keiko', 'Owen', 'Zara']; G.rivals = N.map((name, i) => { const s = pool[i], c = addCar(buildCar(s, s.colors[i % s.colors.length], 1), { kind: 'rival', name, skill: .80 + i * .028, spec: s }); c.s = -8 - i * 6; c.home = c.lat = (i % 2 ? -1 : 1) * Math.abs(G.lane); c.prog = c.s; return c; }); }
 const tmp = {}, tmp2 = {};
 function stepCars(dt) {
   const T = G.W.track, L = T.length, v = G.v, ps = G.prog ?? 0;
@@ -477,7 +477,7 @@ const tintOf = id => COLORS[(id - 1) % COLORS.length];
 // Adds a car for every other player in this run, and drops nobody's twice.
 function crowd() {
   if (!G.W || !net.room) return; for (const p of net.room.players) { if (p.id === net.id || !p.in) continue; let c = G.rivals.find(c => c.id === p.id); if (c) { if (c.gone && p.on) { c.gone = false; c.net = new Ghost(); } continue; }
-    const s = CARS.find(x => x.id === p.car) || CARS[0]; c = addCar(buildCar(s, s.colors[p.col] || s.colors[0], 1), { kind: 'player', id: p.id, name: p.name, spec: s, net: new Ghost(), prog: -50, tint: tintOf(p.id), ghost: true }); c.g.visible = false; c.tag = nameTag(p.name, c.tint); G.W.scene.add(c.tag); G.rivals.push(c); const l = net.cars.get(p.id); if (l) c.net.put(l, 0); if (G.state === 'drive' && !G.race) say(`${p.name} joined`, 1600); }
+    const s = CARS.find(x => x.id === p.car) || CARS[0]; if (s.model && !has(s.model, 1)) { fetchCar(s.model, 1).then(f => { if (!f) s.model = null; crowd(); }); continue; } c = addCar(buildCar(s, s.colors[p.col] || s.colors[0], 1), { kind: 'player', id: p.id, name: p.name, spec: s, net: new Ghost(), prog: -50, tint: tintOf(p.id), ghost: true }); c.g.visible = false; c.tag = nameTag(p.name, c.tint); G.W.scene.add(c.tag); G.rivals.push(c); const l = net.cars.get(p.id); if (l) c.net.put(l, 0); if (G.state === 'drive' && !G.race) say(`${p.name} joined`, 1600); }
 }
 function nameTag(name, col) { const c = document.createElement('canvas'); c.width = 384; c.height = 96; const x = c.getContext('2d'); x.font = '700 50px BC'; const w = Math.min(350, x.measureText(name).width + 56); x.fillStyle = 'rgba(10,13,19,.72)'; x.beginPath(); x.roundRect(192 - w / 2, 8, w, 66, 12); x.fill(); x.fillStyle = col; x.fillRect(192 - w / 2 + 14, 24, 8, 34); x.beginPath(); x.moveTo(182, 74); x.lineTo(202, 74); x.lineTo(192, 88); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, 198, 43, 300); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false, toneMapped: false })); s.center.set(.5, 0); s.renderOrder = 9; s.visible = false; noMirror(s); return s; }
 function gridSpot() { const ids = (net.room?.players || []).filter(p => p.in).map(p => p.id).sort((a, b) => a - b), i = Math.max(0, ids.indexOf(net.id)); G.slot = i; return G.race ? -8 - i * 7 : -18 - i * 9; }
@@ -560,7 +560,7 @@ function drive(dt, first) {
 }
 function tick(now) {
   const raw = now - last; let dt = clamp(raw / 1000, .001, .05); if (G.slow > 0 && !G.paused) { G.slow -= dt; dt *= .38; } last = now; renderer.info.reset();
-  if (G.state === 'menu' && show?.car) { if (!show.hold) show.yaw += dt * .16; const a = -.55 + show.yaw, wide = camera.aspect > 1.4; camera.position.set(Math.sin(a) * 6.9, 1.35, Math.cos(a) * 6.9); camera.fov = 40; camera.setViewOffset(innerWidth, innerHeight, wide ? innerWidth * .0 : 0, innerHeight * .12, innerWidth, innerHeight); camera.lookAt(0, .62, 0); show.sky.time(now / 1000); composer.render(); push(false, dt); rate(raw); return; }
+  if (G.state === 'menu' && show?.car) { if (!show.hold) show.yaw += dt * .16; const a = -.55 + show.yaw, wide = camera.aspect > 1.4; camera.position.set(Math.sin(a) * 6.9, 1.35, Math.cos(a) * 6.9); camera.fov = 40; camera.setViewOffset(innerWidth, innerHeight, wide ? innerWidth * .05 : 0, innerHeight * .12, innerWidth, innerHeight); camera.lookAt(0, .62, 0); show.sky.time(now / 1000); composer.render(); push(false, dt); rate(raw); return; }
   if (G.state !== 'drive') return; if (camera.view) camera.clearViewOffset();
   if (!G.paused) {
     if (G.mp) { const w = net.now, c = (G.clock ?? w) + raw; G.clock = Math.abs(w - c) > 250 ? w : c + (w - c) * .04; }

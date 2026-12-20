@@ -29,17 +29,13 @@ Arrows or WASD drive, Space handbrake, Q/E shift, Shift clutch, C camera, R rese
 - Set **Graphics** to High or Ultra in the menu. If it is not smooth, pick Medium.
 - On a laptop with two graphics chips: Windows Settings > System > Display > Graphics, add your browser, and choose **High performance**.
 
-## Use your own car models
-
-Put a `.glb` file in `public/models/` named after the car id in `public/js/cars.js`, for example `911gts.glb`.
-
 ## Put it online
 
 It needs a host that runs Node.js with WebSockets; a static file host will not link the phone. `Dockerfile` and `render.yaml` are ready. Behind a web host the QR code uses the public address by itself, and there is no phone warning.
 
 ## Credits
 
-Scanned ground, rocks, plants and skies: [Poly Haven](https://polyhaven.com) (CC0). Engine: [three.js](https://threejs.org).
+Every maker and licence is listed in [public/credits.html](public/credits.html), also linked from the menu.
 
 Car brand names belong to their owners. This is a personal project with no link to them; publishing it with real brand names may need permission.
 

@@ -53,7 +53,6 @@ async function handler(req, res) {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(out));
     return;
   }
-  if (p === '/api/models') { fs.readdir(path.join(PUB, 'models'), (e, l) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify((l || []).filter(f => f.endsWith('.glb')).map(f => f.slice(0, -4))))); return; }
   // Development helper (DEV=1, this PC only): saves track thumbnails rendered by the game.
   if (process.env.DEV && req.method === 'POST' && p.startsWith('/dev/img/') && isLocal(req)) {
     const chunks = []; for await (const c of req) chunks.push(c);
@@ -68,7 +67,7 @@ async function handler(req, res) {
   fs.stat(file, (e, st) => {
     if (e || !st.isFile()) { res.writeHead(404).end('Not found'); return; }
     res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': st.size,
-      'cache-control': root === PUB && !p.startsWith('/scan/') ? 'no-cache' : 'max-age=86400' });
+      'cache-control': root === PUB && !/^\/(scan|cars|land|sound)\//.test(p) ? 'no-cache' : 'max-age=86400' });
     fs.createReadStream(file).pipe(res);
   });
 }

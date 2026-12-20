@@ -14,7 +14,7 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
 .big{font-style:italic;font-weight:700;line-height:.95;letter-spacing:-.01em}
 #menu{position:fixed;inset:0;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(300px,1fr) auto 300px;gap:0 26px;padding:26px 34px;pointer-events:none}
 #menu>*{pointer-events:auto}
-#logo{font-size:38px;grid-area:1/1}#logo i{color:var(--pink)}
+#logo{font-size:38px;grid-area:1/1}#logo i{color:var(--pink)}#logo a{font:600 15px BC;letter-spacing:0;color:var(--ink);opacity:.75;margin-left:12px;text-underline-offset:3px}#logo a:hover{opacity:1}
 #car{grid-area:2/1;align-self:end;margin-bottom:22px;text-shadow:0 2px 18px rgba(0,0,0,.5);max-width:520px}
 #car h1{font-size:62px}#car h2{font-size:22px;color:var(--dim);font-weight:600}
 #stats{display:grid;grid-template-columns:repeat(4,auto);gap:4px 26px;width:max-content;margin:12px 0 14px}#stats b{font-size:29px;display:block;line-height:1}#stats span{color:var(--dim);font-size:15px}
@@ -60,7 +60,7 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
 <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script></head><body>
 <canvas id="c"></canvas>
 <div id="menu" hidden>
- <div id="logo" class="big">APEX <i>ROADS</i></div>
+ <div id="logo" class="big">APEX <i>ROADS</i> <a href="/credits.html" target="_blank" rel="noopener">Credits</a></div>
  <div id="car"><h2 id="brand"></h2><h1 id="cname" class="big"></h1><div id="stats"></div><div class="nav"><button id="prev" aria-label="Previous car">&#9664;</button><button id="next" aria-label="Next car">&#9654;</button><div id="cols"></div></div></div>
  <div id="side">
   <div class="pan" id="pair"><h3 id="pt">Scan to drive with your phone</h3><p id="pp">Use the same Wi-Fi as this PC.</p><p id="gpu" hidden></p><div id="pq"><div id="qr"></div><small id="url"></small><p id="cert" style="margin-bottom:8px">Your phone will warn about the connection once. Tap Advanced, then Proceed: the page is served by your own PC.</p><div class="row"><button id="alt"></button><select id="net" aria-label="Network"></select></div></div><ul id="crew" hidden></ul><button id="kbp" hidden></button></div>
