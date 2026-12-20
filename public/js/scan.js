@@ -7,6 +7,7 @@ const tex = (url, srgb, flip, aniso) => cache[url] ||= TL.loadAsync(url).then(t 
 export const surf = async (name, aniso = 8) => { const [map, normal] = await Promise.all([tex(`/scan/t/${name}_d.webp`, true, true, aniso), tex(`/scan/t/${name}_n.webp`, false, true, aniso)]); return { map, normal }; };
 export const pic = (name, aniso = 8) => tex(`/scan/t/${name}_d.webp`, true, true, aniso);
 export const skin = async name => { const [map, normal] = await Promise.all([tex(`/scan/m/${name}_d.webp`, true, false, 4), tex(`/scan/m/${name}_n.webp`, false, false, 4)]); return { map, normal }; };
+export const leaves = name => tex(`/scan/m/${name}_d.webp`, true, false, 8).then(map => ({ map }));   // colour only: leaves and bark
 export const skyMap = name => cache['sky' + name] ||= new HDRLoader().loadAsync(`/scan/sky/${name}.hdr`).then(t => { t.wrapS = THREE.RepeatWrapping; return t; });
 // Where the sun sits in each photographed sky: elevation in degrees, horizontal position 0..1
 export const SKY = { golden: { el: 19.1, u: .600, gain: .72 }, day: { el: 47.9, u: .595, gain: 1.15 }, overcast: { el: 30, u: .611, gain: .62 }, night: { el: 40, u: .708, gain: 1 } };

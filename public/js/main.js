@@ -25,11 +25,11 @@ let me = null, PL = [];   // several people on one screen: PL holds each player,
 const QUERY = new URLSearchParams(location.search);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('apex.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('apex.' + k, JSON.stringify(v)); } catch { } } };
 const QUAL = {
-  lite: { cell: 8, shadow: 1024, shadowR: 40, treeNear: 10, grass: .4, grassD: 60, bush: 140, dist: .8, px: .9, msaa: 0, ao: 0, lite: 1 },
-  low: { cell: 8, shadow: 1024, shadowR: 42, treeNear: 12, grass: .35, grassD: 60, bush: 130, dist: .7, px: .85, msaa: 0, ao: 0 },
-  medium: { cell: 6, shadow: 2048, shadowR: 58, treeNear: 18, grass: .65, grassD: 80, bush: 200, dist: 1, px: 1, msaa: 2, ao: 0, mirror: .33, shine: 64 },
-  high: { cell: 5, shadow: 2048, shadowR: 62, treeNear: 26, grass: 1, grassD: 100, bush: 260, dist: 1, px: 1.25, msaa: 4, ao: 1, mirror: .4, shine: 128 },
-  ultra: { cell: 4, shadow: 4096, shadowR: 95, treeNear: 50, grass: 1.5, grassD: 135, bush: 360, dist: 1.4, px: 1.5, msaa: 4, ao: 1, mirror: .7, shine: 256 },
+  lite: { cell: 8, shadow: 1024, shadowR: 40, treeNear: 22, grass: .4, grassD: 60, bush: 140, dist: .8, px: .9, msaa: 0, ao: 0, lite: 1 },
+  low: { cell: 8, shadow: 1024, shadowR: 42, treeNear: 26, grass: .35, grassD: 60, bush: 130, dist: .7, px: .85, msaa: 0, ao: 0 },
+  medium: { cell: 6, shadow: 2048, shadowR: 58, treeNear: 38, grass: .65, grassD: 80, bush: 200, dist: 1, px: 1, msaa: 2, ao: 0, mirror: .33, shine: 64 },
+  high: { cell: 5, shadow: 2048, shadowR: 62, treeNear: 55, grass: 1, grassD: 100, bush: 260, dist: 1, px: 1.25, msaa: 4, ao: 1, mirror: .4, shine: 128 },
+  ultra: { cell: 4, shadow: 4096, shadowR: 95, treeNear: 80, grass: 1.5, grassD: 135, bush: 360, dist: 1.4, px: 1.5, msaa: 4, ao: 1, mirror: .7, shine: 256 },
 };
 const opt = { car: '911gts', color: 0, track: 'california', mode: 'free', tod: 'golden', trans: 'auto', traf: 16, qual: 'auto', cam: 0, ...store.get('opt', {}) };
 if (!opt.v) { opt.qual = 'auto'; opt.v = 2; }
@@ -197,7 +197,7 @@ async function go() {
       G.lights = W.night; G.beam = W.night ? headBeam(G.car, c, Q.shadow > 1024) : null; if (G.beam && PL.length) G.beam.castShadow = false; G.kit = nightKit(G.car, c, true); rig(W, T, c); snd.place(T, W.night); };
     if (gang.length > 1) { PL = gang.map(seatFor); cars = []; for (const p of PL) { use(p); await seat(CARS.find(c => c.id === opt.car) || CARS[0]); if (loud) { snd.init(G.v.spec); snd.place(T, W.night); } } use(PL[0]); } else await seat(c);
     if (G.mp) { cars = []; G.rivals = []; await farCars(net.room.players.map(p => CARS.find(c => c.id === p.car) || CARS[0])); crowd(); } else { spawnTraffic(); if (G.race) { await farCars(rivalCars()); spawnRivals(); snd.ready(G.rivals.map(r => r.spec.sound)); } } mapBase(); each(i => respawn(G.mp ? gridSpot() : G.race ? -7 * 6 - 8 - i * 6 : -18 - i * 8)); if (PL.length) PL.forEach(p => { p.c = local(p); });
-    $('#bar i').style.width = '96%'; setupPost(W.scene); renderer.toneMappingExposure = W.tod.exposure; { const g = W.night ? [[1.03, 1, .97], [-.004, 0, .014]] : W.tod.warm ? [[1.05, 1, .90], [-.006, .002, .020]] : [[1.02, 1, .97], [-.006, .002, .013]]; finalPass.uniforms.tone.value.set(...g[0]); finalPass.uniforms.shade.value.set(...g[1]); if (composer.glow) composer.glow.threshold = W.night ? 1.15 : 2.2; } renderer.shadowMap.needsUpdate = true;
+    $('#bar i').style.width = '96%'; setupPost(W.scene); renderer.toneMappingExposure = W.tod.exposure; { const g = W.night ? [[1.03, 1, .97], [-.004, 0, .014]] : W.tod.warm ? [[1.03, 1, .945], [-.006, .002, .018]] : [[1.02, 1, .97], [-.006, .002, .013]]; finalPass.uniforms.tone.value.set(...g[0]); finalPass.uniforms.shade.value.set(...g[1]); if (composer.glow) composer.glow.threshold = W.night ? 1.15 : 2.2; } renderer.shadowMap.needsUpdate = true;
     each(() => { frameWorld(0, 1 / 60); if (!PL.length) { dent(.1, G.car.position.x, G.car.position.z); repair(); } }); fx.bits.count = 1; W.scene.updateMatrixWorld(true); firstShine(); await warm(W); fx.bits.count = 0;
   } catch (e) { console.error(e); $('#err').hidden = false; $('#err').textContent = 'The route could not be loaded. Reload the page and try Graphics: Low. (' + e.message + ')'; return; }
   G.t = 0; each(() => { G.lapT = 0; G.lap = 0; G.total = 0; G.prog = G.loc.s > W_len() / 2 ? G.loc.s - W_len() : G.loc.s; G.best = store.get('best.' + T.id); G.over = false; }); G.done = false; G.count = G.race ? (G.mp ? 99 : 3.99) : 0; G.state = 'drive'; G.paused = false; G.over = false; if (G.mp) { net.send({ t: 'ready' }); if (G.startAt) G.count = 4.2; crowd(); } each(i => { if (opt.trans === 'manual' && !G.v.ev) setTimeout(() => as(PL[i], () => G.v.gear === 0 && say('Clutch in, then 1st gear', 4000)), 3200); if (PL.length && !G.race) say(`Player ${i + 1}`, 2600); }); $('#load').hidden = true; $('#hud').hidden = !!PL.length; $('#views').hidden = !PL.length; setTimeout(() => $('#ctl').hidden = true, 12000); if (!G.race && !PL.length) say(T.name, 2600); push(true); last = performance.now();

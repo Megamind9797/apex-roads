@@ -89,11 +89,12 @@ export class Sound {
   }
   tone(f, f2, g, dur, type = 'sine') { if (!this.ok) return; const C = this.ctx, t = C.currentTime, o = C.createOscillator(), a = C.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(a); a.connect(this.fx); o.start(); o.stop(t + dur); }
   hit(p, pan = 0) {
+    if (!this.ok) return;
     const r = .92 + Math.random() * .16; if (!this.K) { if (p > .22) this.play(this.boom, .5 + p, r, pan); return this.play(some(this.bang), .2 + p, r * (1.3 - p * .4), pan); }
     if (p > .22) { const c = some(['c1', 'c2', 'c3', 'c4', 'c5', 'c6'].filter(k => k !== this.last)); this.last = c; this.clip(c, .45 + p * .8, r * (1.1 - p * .18), pan * .6); this.clip(some(['s1', 's2', 's3', 's4', 's5', 's6']), .25 + p * .4, r * .8, pan); this.play(this.boom, .35 + p * .6, r, 0); if (p > .42) this.clip(Math.random() < .5 ? 'glass' : 'lamp', .2 + p * .45, r, -pan * .5, .05); }
     else { this.clip(some(['s1', 's2', 's3', 's4', 's5', 's6', 'hood']), .10 + p * 2.2, r * 1.05, pan); if (p > .1) this.clip('thud', .2 + p, r, pan); }
   }
-  scrape(pan = 0) { this.play(some(this.scr), .22, .9 + Math.random() * .3, pan); }
+  scrape(pan = 0) { if (this.ok) this.play(some(this.scr), .22, .9 + Math.random() * .3, pan); }
   shift(down) { if (!this.clip(some(['g1', 'g2', 'g3', 'g4']), .30, .9 + Math.random() * .2)) this.play(this.clunk, .42, .92 + Math.random() * .16); if (this.ok && !this.spec.ev) this.post({ bang: down ? .35 : .6 }); }
   pop() { if (this.ok) this.post({ bang: .8 }); }
   grind() { for (let i = 0; i < 7; i++) this.play(this.clunk, .5, 1.9 + Math.random() * .5, 0, i * .035); }

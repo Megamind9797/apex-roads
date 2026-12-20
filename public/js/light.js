@@ -13,12 +13,12 @@ function clouds() { if (cloudTex.value !== none) return; const S = 128, d = new 
 export function moveClouds(t) { drift.x = t * .0042 % 1; drift.y = t * .0019 % 1; }
 const C = THREE.ShaderChunk;
 for (const k of ['standard', 'physical']) Object.assign(THREE.ShaderLib[k].uniforms, { lfMap: map, lfBox: { value: box }, lfBounce: { value: bounce }, lfCloud: cloudTex, lfDrift: { value: drift } });
-C.lights_pars_begin = 'uniform sampler2D lfMap;uniform vec4 lfBox;uniform vec3 lfBounce;uniform sampler2D lfCloud;uniform vec4 lfDrift;\n' + C.lights_pars_begin;
+C.lights_pars_begin = 'float lfX=1.;uniform sampler2D lfMap;uniform vec4 lfBox;uniform vec3 lfBounce;uniform sampler2D lfCloud;uniform vec4 lfDrift;\n' + C.lights_pars_begin;
 const put = (chunk, a, b) => { if (!C[chunk].includes(a)) throw Error('light map: shader changed at ' + a); C[chunk] = C[chunk].replace(a, b); };
 put('lights_fragment_begin', 'IncidentLight directLight;', `IncidentLight directLight;
   float lfSun=1.,lfSky=1.;
   if(lfBox.x>0.){vec3 lfW=((vec4(geometryPosition,1.)-viewMatrix[3])*viewMatrix).xyz;vec2 lfE=abs(lfW.xz)/lfBox.x;float lfI=1.-smoothstep(.94,1.,max(lfE.x,lfE.y));
-    vec3 lf=mix(vec3(1.),textureLod(lfMap,lfW.xz/lfBox.x*.5+.5,0.).rgb,lfI);lfSun=lf.r*mix(1.,lf.g,smoothstep(lfBox.y*.65,lfBox.y*1.15,length(geometryPosition)));lfSky=lf.b;if(lfDrift.z>0.)lfSun*=1.-lfDrift.z*textureLod(lfCloud,lfW.xz*lfDrift.w+lfDrift.xy,0.).r;}`);
+    vec3 lf=mix(vec3(1.),textureLod(lfMap,lfW.xz/lfBox.x*.5+.5,0.).rgb,lfI);lfSun=lf.r*mix(1.,lf.g,smoothstep(lfBox.y*.65,lfBox.y*1.15,length(geometryPosition)));lfSky=lf.b;lfSun*=lfX;if(lfDrift.z>0.)lfSun*=1.-lfDrift.z*textureLod(lfCloud,lfW.xz*lfDrift.w+lfDrift.xy,0.).r;}`);
 put('lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= lfSun;');
 put('lights_fragment_begin', 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );', 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );\n\tirradiance += lfBounce * lfSun * ( .5 - .5 * inverseTransformDirection( geometryNormal, viewMatrix ).y );');
 C.lights_fragment_maps += `
@@ -32,7 +32,7 @@ C.lights_fragment_maps += `
 export function noLight() { box.x = 0; drift.z = 0; bounce.set(0, 0, 0); }
 
 // half: half the width of the land; ground(x,z): its height; trees: [x, z, size]; sun: direction to the sun
-export function bakeLight({ half, ground, trees, sun, near, bounceColor, cloud = 0, size = 1024 }) {
+export function bakeLight({ half, ground, far, trees, sun, near, bounceColor, cloud = 0, size = 1024 }) {
   if (cloud) clouds(); drift.z = cloud;
   const N = size, cell = half * 2 / N, d = new Uint8Array(N * N * 4), L = Math.hypot(sun.x, sun.z), sx = sun.x / L, sz = sun.z / L, rise = sun.y / L, at = i => (i + .5) * cell - half;
   // heights once, then everything reads the table
@@ -41,6 +41,7 @@ export function bakeLight({ half, ground, trees, sun, near, bounceColor, cloud =
   const steps = []; for (let t = 6; t < 620; t *= 1.22) steps.push(t);
   const sunV = new Float32Array(N * N), M = N / 2, ao = new Float32Array(M * M), dirs = []; for (let k = 0; k < 8; k++) dirs.push([Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const y = H[j * N + i] + .5; let v = 1; for (const t of steps) { const q = (y + rise * t - h(i + sx * t / cell, j + sz * t / cell)) / (1 + t * .035) + .5; if (q < v) { v = q; if (v <= 0) { v = 0; break; } } } sunV[j * N + i] = v * v * (3 - 2 * v); }
+  if (far) { const f = (x, z) => { const a = Math.max(0, Math.min(far.n - 1.001, (x + far.half) / far.s)), b = Math.max(0, Math.min(far.n - 1.001, (z + far.half) / far.s)), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * far.n + i, A = far.a; return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + far.n] * (1 - u) + A[k + far.n + 1] * u) * v; }; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) sunV[j * N + i] *= f(at(i), at(j)); }   // the shade of mountains further off
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const y = h(i * 2, j * 2); let s = 0; for (const [a, b] of dirs) { let m = 0; for (const t of [9, 24, 60, 130]) m = Math.max(m, (h(i * 2 + a * t / cell, j * 2 + b * t / cell) - y) / t); s += 1 - m / Math.hypot(1, m); } ao[j * M + i] = s / 8; }
   const tv = new Float32Array(N * N).fill(1), ta = new Float32Array(N * N).fill(1);
   for (const [x, z, sc] of trees) { // a crown's shadow: a soft streak pointing away from the sun
