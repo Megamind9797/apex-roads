@@ -12,12 +12,12 @@ export function makeSky(o) {
   const col = c => { const k = new THREE.Color(c); return new THREE.Vector3(k.r, k.g, k.b); };
   const uniforms = {
     sun: { value: sun }, zen: { value: col(o.zenith) }, hor: { value: col(o.horizon) }, sc: { value: col(o.sunColor) }, gnd: { value: col(o.ground || '#5a564c') },
-    cl: { value: o.clouds ?? .4 }, gain: { value: o.gain ?? 1 }, disk: { value: 1 }, glow: { value: o.glow ?? 1 }, time: { value: 0 }, stars: { value: o.stars || 0 }, soft: { value: o.overcast || 0 }, ph: { value: o.photo?.map }, pr: { value: o.photo ? (o.photo.u - .5) - (.25 - Math.atan2(o.sun[0], o.sun[2]) / (Math.PI * 2)) : 0 }, pg: { value: o.photo?.gain || 1 },
+    cl: { value: o.clouds ?? .4 }, gain: { value: o.gain ?? 1 }, disk: { value: 1 }, glow: { value: o.glow ?? 1 }, time: { value: 0 }, stars: { value: o.stars || 0 }, soft: { value: o.overcast || 0 }, ph: { value: o.photo?.map }, pr: { value: o.photo ? (o.photo.u - .5) - (.25 - Math.atan2(o.sun[0], o.sun[2]) / (Math.PI * 2)) : 0 }, pg: { value: o.photo?.gain || 1 }, warm: { value: o.warm || 0 },
   };
   const mk = disk => new THREE.Mesh(new THREE.SphereGeometry(4000, 48, 32), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: disk, fog: false, uniforms: { ...uniforms, disk: { value: disk ? 1 : 0 } },
     vertexShader: `varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=${disk ? 'p.xyww' : 'p'};}`,
-    fragmentShader: `uniform sampler2D ph;uniform float pr,pg;vec3 pic(vec3 v){return texture2D(ph,vec2(atan(v.z,v.x)/6.2831853+pr+.5,asin(clamp(v.y,-1.,1.))/3.14159265+.5)).rgb;}varying vec3 d;uniform vec3 sun,zen,hor,sc,gnd;uniform float cl,gain,disk,glow,time,stars,soft;${NOISE}
+    fragmentShader: `uniform sampler2D ph;uniform float pr,pg;vec3 pic(vec3 v){return texture2D(ph,vec2(atan(v.z,v.x)/6.2831853+pr+.5,asin(clamp(v.y,-1.,1.))/3.14159265+.5)).rgb;}varying vec3 d;uniform vec3 sun,zen,hor,sc,gnd;uniform float warm,cl,gain,disk,glow,time,stars,soft;${NOISE}
     void main(){vec3 v=normalize(d);float y=max(v.y,0.),m=max(dot(v,sun),0.);
       vec3 c=mix(hor,zen,1.-exp(-y*4.2));
       c+=sc*glow*(pow(m,6.)*.22+pow(m,40.)*.35+pow(m,300.)*.7)*exp(-y*1.2);
@@ -30,7 +30,7 @@ export function makeSky(o) {
         cc=mix(cc,hor*(.72+.5*n),soft);
         c=mix(c,cc,a*smoothstep(.012,.16,v.y)*.93);}
       c+=disk*sc*(smoothstep(.99982,.99990,dot(v,sun))*60.+pow(m,2200.)*6.)*(1.-soft);
-      ${o.photo && !o.stars ? 'c=min(pic(vec3(v.x,max(v.y,.004),v.z))*pg,vec3(disk>.5?9.:6.));c=mix(hor,c,smoothstep(-.005,.06,v.y));vec3 ov=max(c-.8,0.);c=min(c,.8)+ov/(1.+ov*.9)*(disk>.5?.55:1.);c+=disk*sc*(smoothstep(.99965,.99985,dot(v,sun))*9.+pow(m,900.)*.8);' : ''}
+      ${o.photo && !o.stars ? 'c=min(pic(vec3(v.x,max(v.y,.004),v.z))*pg,vec3(disk>.5?9.:6.));if(warm>0.){float w=pow(m,2.5),lo=exp(-y*3.2);c=mix(c*vec3(.80,.90,1.10),c*vec3(1.,.75,.56)*.80,clamp(w*.85+lo*.42,0.,1.));float g=dot(c,vec3(.3,.5,.2));c=mix(vec3(g),c,1.25);c=max(c,0.);}c=mix(mix(hor,vec3(1.,.64,.42)*1.1,warm*clamp(pow(m,2.)+.25,0.,1.)),c,smoothstep(-.005,.06,v.y));vec3 ov=max(c-.8,0.);c=min(c,.8)+ov/(1.+ov*.9)*(disk>.5?.55:1.);c+=disk*sc*(smoothstep(.99965,.99985,dot(v,sun))*9.+pow(m,900.)*.8);' : ''}
       ${o.photo && o.stars ? 'vec3 q=pic(v),b=vec3(0.);for(int i=0;i<10;i++){float a=float(i)*.6283;b+=pic(normalize(v+vec3(cos(a),sin(a*2.),sin(a))*.012));}b/=10.;c+=max(q-b*1.06,0.)*min(1.,1.5/(dot(b,vec3(.33))+.2))*.30*smoothstep(.10,.45,v.y)*(1.-smoothstep(.3,1.,cl));' : ''}
       if(v.y<0.)c=mix(hor,gnd,smoothstep(0.,-.12,v.y));
       gl_FragColor=vec4(c*gain,1.);${disk ? '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>' : ''}}`,

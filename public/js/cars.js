@@ -384,7 +384,7 @@ export function buildCar(c, color, quality = 2) {
 let _sm; function shadowMat() {
   if (_sm) return _sm; const c = cv(128, 256), x = c.getContext('2d'), d = x.createImageData(128, 256);
   for (let j = 0; j < 256; j++) for (let i = 0; i < 128; i++) { const u = Math.max(0, (Math.abs(i - 63.5) / 64 - .52) / .48), v = Math.max(0, (Math.abs(j - 127.5) / 128 - .70) / .30), a = clamp(1 - Math.hypot(u, v), 0, 1); d.data[(j * 128 + i) * 4 + 3] = 205 * a * a * (3 - 2 * a); }
-  x.putImageData(d, 0, 0); return _sm = new THREE.MeshBasicMaterial({ map: tex(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  x.putImageData(d, 0, 0); return _sm = new THREE.MeshBasicMaterial({ map: tex(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -12, polygonOffsetUnits: -8 });
 }
 // Box truck for traffic: plain haulage, or painted like an Indian highway lorry.
 export function buildTruck(style) {

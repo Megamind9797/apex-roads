@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeSky, installHaze } from './sky.js';
 import { TOD } from './tracks.js';
+import { bakeLight, noLight } from './light.js';
 import { surf, skin, skyMap, SKY, model, GL, photograph, impostor as imp8 } from './scan.js';
 import { roomMaterial, mirrorStreet } from './cityfx.js';
 import { buildCar, TRAFFIC } from './cars.js';
@@ -56,17 +57,17 @@ const WPOS = s => { rep(s, 'vertexShader', '#include <common>', '#include <commo
 
 export async function buildWorld(T, todId, Q, renderer, progress) {
   const scene = new THREE.Scene(), tod = { ...TOD[todId][1] }, R = rng(T.seed), LK = T.like || T.id, night = !!tod.night;
-  const SK = night ? 'night' : LK === 'uk' && todId === 'day' ? 'overcast' : todId, sk = SKY[SK]; if (!night) tod.el = sk.el; if (SK === 'overcast') Object.assign(tod, { sunI: 1.5, sunColor: '#e9edf2', haze: '#a9b4bd', horizon: '#b4bec6', sunHaze: '#1c1c1c', dens: .0008 });
+  const SK = night ? 'night' : todId, sk = SKY[SK]; if (!night) tod.el = sk.el; if (SK === 'overcast') Object.assign(tod, { sunI: 1.5, sunColor: '#e9edf2', haze: '#a9b4bd', horizon: '#b4bec6', sunHaze: '#1c1c1c', dens: .0008 });
   if (T.city) { tod.dens *= 1.7; if (night) { tod.horizon = '#3a2c2c'; tod.haze = '#2a2224'; } }
   const tick = async (p, t) => { progress(p, t); await new Promise(r => setTimeout(r, 0)); };
   await tick(.05, 'Laying the road');
   const el = tod.el * Math.PI / 180, az = T.az * Math.PI / 180, sunDir = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
   const photo = { map: await skyMap(SK), u: sk.u, gain: sk.gain };
   const sky = makeSky({ ...tod, photo, sun: sunDir, ground: night ? '#080a0d' : T.salt ? '#b9b2a3' : '#57513f' }), sun = sky.sun;
-  installHaze(sun, tod.sunHaze, .0035);
+  installHaze(sun, tod.sunHaze, .0035); noLight();
   scene.fog = new THREE.FogExp2(tod.haze, tod.dens); sky.dome.userData.keep = 1; scene.add(sky.dome);
   const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(); es.add(sky.env); scene.environment = pm.fromScene(es, 0, 1, 6000).texture;
-  scene.environmentIntensity = night ? (T.city ? 2.2 : 2.5) : 1.0;
+  scene.environmentIntensity = night ? (T.city ? 2.2 : 2.5) : tod.env ?? .85;
   const light = new THREE.DirectionalLight(tod.sunColor, tod.sunI); light.castShadow = Q.shadow > 0 && !(night && (T.city || Q.shadow < 4096)); light.shadow.mapSize.set(Q.shadow || 512, Q.shadow || 512);
   const SR = Q.shadowR; Object.assign(light.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 1, far: 700 }); light.shadow.bias = -.0004; light.shadow.normalBias = .06; light.shadow.radius = 2.2; scene.add(light, light.target); if (night) scene.add(new THREE.HemisphereLight(T.city ? '#6d7296' : '#5b6f9c', T.city ? '#ffb069' : '#1a1c20', T.city ? 1.5 : .28));
 
@@ -157,7 +158,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
         vec3 g=mix(A,B,kB);${T.snow ? `float sn=smoothstep(${T.snow}.,${T.snow + 130}.,vW.y+(mid-1.)*90.)*smoothstep(.50,.78,wn.y+(rl-1.)*.25);` : ''}
         vec3 gn=mix(mix(n1,n2,.3*far),mix(n3,n4,.3*far),kB),rn=r1*(1.-far*.7)+r2*(1.1-vfar*.6)+r3*(.9+vfar*.5);
         gN=normalize(wn+mix(vec3(gn.x,0.,gn.y)*1.1*(1.-far*.7),rn*1.15,gRock));
-        diffuseColor.rgb*=${T.snow ? 'mix(mix(g,C,gRock),vec3(.78,.82,.88),sn)' : 'mix(g,C,gRock)'}*(1.-.62*vS);`);
+        diffuseColor.rgb*=${T.snow ? 'mix(mix(g,C,gRock),vec3(.78,.82,.88),sn)' : 'mix(g,C,gRock)'}*(1.-.18*vS);`);
       rep(s, 'fragmentShader', '#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gN,0.)).xyz);');
       if (T.salt) rep(s, 'fragmentShader', '#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.28,roughness,smoothstep(.55,1.3,vW.y));');
     });
@@ -336,6 +337,9 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
     // tree shade on the ground, so woods sit into the land beyond the shadow map
     const sh = new Float32Array(GN * GN); for (const [x, z, sc] of Object.values(opt)) { const r = 5 * sc + 1, [i, j] = gIdx(x, z), e = Math.ceil(r / CELL); for (let b = Math.max(0, j - e); b <= Math.min(GN - 1, j + e + 1); b++) for (let a = Math.max(0, i - e); a <= Math.min(GN - 1, i + e + 1); a++) { const d = Math.hypot(a * CELL - HALF - x, b * CELL - HALF - z); sh[b * GN + a] = Math.min(1, sh[b * GN + a] + Math.max(0, 1 - d / (r * 1.5)) * .75); } }
     for (const [g, cx, cz, w, h] of patches) { const A = g.attributes.aS; let k = 0; for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) A.array[k++] = sh[(cz + j) * GN + cx + i]; A.needsUpdate = true; } }
+  if (!T.city) { // the light map: sunlit and shaded land, tree shadows, open sky
+    const alb = new THREE.Color(T.grass[0]).lerp(new THREE.Color(T.dirt), .4), b = new THREE.Color(tod.sunColor).multiply(alb).multiplyScalar(tod.sunI * Math.sin(el) * (night ? .5 : .75)); { const top = Math.max(b.r, b.g, b.b), cap = 1.1; if (top > cap) b.multiplyScalar(cap / top); }
+    bakeLight({ half: HALF, ground, trees: Object.values(opt), sun, near: light.castShadow ? Q.shadowR : 1, bounceColor: new V3(b.r, b.g, b.b), size: Q.lite ? 768 : 1024 }); }
   const rockM = gR && std({ map: gR.map, normalMap: gR.normal, roughness: .95 });
   if (rockM) { const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = v(p.getX(i), p.getY(i), p.getZ(i)), k = .62 + .75 * fbm(a.x * 1.4 + 5 + a.y, a.z * 1.4 + 9 - a.y * .7, 4); p.setXYZ(i, a.x * k * 1.2, a.y * k * .85, a.z * k); } g.computeVertexNormals();  const lo = new THREE.IcosahedronGeometry(1, 1), lp = lo.attributes.position; for (let i = 0; i < lp.count; i++) { const a = v(lp.getX(i), lp.getY(i), lp.getZ(i)), k = .7 + .6 * noise(a.x * 1.7 + 4, a.z * 1.7 + a.y + 6); lp.setXYZ(i, a.x * k, a.y * k * .8, a.z * k * 1.2); } lo.computeVertexNormals();  }
   if (want.has('cactus')) { const cc2 = canvas(256), cx2 = cc2.getContext('2d'); for (let i = 0; i < 16; i++) { const gr = cx2.createLinearGradient(i * 16, 0, i * 16 + 16, 0); gr.addColorStop(0, '#1c2414'); gr.addColorStop(.5, '#6d7a4c'); gr.addColorStop(1, '#1c2414'); cx2.fillStyle = gr; cx2.fillRect(i * 16, 0, 16, 256); cx2.fillStyle = '#cdbf92'; for (let j = 0; j < 22; j++) cx2.fillRect(i * 16 + 6, j * 12 + (i % 2) * 5, 4, 3); } const m = std({ map: ctex(cc2), roughness: .9 }), c = (x0, y0, x1, y1, r) => limb(v(x0, y0, 0), v(x1, y1, 0), r, r * .92, 12), cap = (x, y, r) => new THREE.SphereGeometry(r * .92, 12, 8).translate(x, y, 0), arm = (s, y, h) => [c(0, y, s * .75, y + .12, .15), cap(s * .75, y + .12, .17), c(s * .75, y + .1, s * .78, y + h, .16), cap(s * .78, y + h, .16)]; kinds.cactus = { near: [[mergeGeometries([c(0, -.3, 0, 4.6, .25), cap(0, 4.6, .25), ...arm(1, 1.9, 1.6), ...arm(-1, 2.5, 1.1)].map(g => g.toNonIndexed())), m]], d1: 600 }; }

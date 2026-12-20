@@ -8,7 +8,7 @@ export const surf = async (name, aniso = 8) => { const [map, normal] = await Pro
 export const skin = async name => { const [map, normal] = await Promise.all([tex(`/scan/m/${name}_d.webp`, true, false, 4), tex(`/scan/m/${name}_n.webp`, false, false, 4)]); return { map, normal }; };
 export const skyMap = name => cache['sky' + name] ||= new HDRLoader().loadAsync(`/scan/sky/${name}.hdr`).then(t => { t.wrapS = THREE.RepeatWrapping; return t; });
 // Where the sun sits in each photographed sky: elevation in degrees, horizontal position 0..1
-export const SKY = { golden: { el: 19.1, u: .600, gain: .95 }, day: { el: 47.9, u: .595, gain: 1.15 }, overcast: { el: 30, u: .611, gain: .62 }, night: { el: 40, u: .708, gain: 1 } };
+export const SKY = { golden: { el: 19.1, u: .600, gain: .72 }, day: { el: 47.9, u: .595, gain: 1.15 }, overcast: { el: 30, u: .611, gain: .62 }, night: { el: 40, u: .708, gain: 1 } };
 
 export async function model(name) { // -> [[material name, geometry]]
   const b = await (await fetch(`/scan/m/${name}.bin`)).arrayBuffer(), n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n;

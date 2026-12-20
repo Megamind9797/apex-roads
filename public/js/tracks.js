@@ -1,6 +1,6 @@
 // Route definitions. Loops are drawn as r(angle) with harmonics, so they never cross themselves.
-const DAY = { zenith: '#2463b4', horizon: '#b4d0e6', sunColor: '#fff0d6', sunI: 4.0, el: 46, haze: '#a9c4da', sunHaze: '#40382c', dens: .00042, clouds: .42, exposure: .92 };
-const GOLD = { zenith: '#3f7dbd', horizon: '#dcd3c0', sunColor: '#ffc285', sunI: 4.8, el: 17, haze: '#c9c2b6', sunHaze: '#46301c', dens: .00048, clouds: .40, exposure: .95 };
+const DAY = { zenith: '#2463b4', horizon: '#b4d0e6', sunColor: '#ffedcf', sunI: 5.6, el: 46, haze: '#9cc0e4', sunHaze: '#3a3020', dens: .00027, clouds: .42, exposure: .86, env: .95 };
+const GOLD = { zenith: '#3f7dbd', horizon: '#dcd3c0', sunColor: '#ffc081', sunI: 7.4, el: 17, haze: '#b3adb6', sunHaze: '#8a5228', dens: .00034, clouds: .40, exposure: .90, env: 1.15, warm: 1 };
 const NIGHT = { zenith: '#040915', horizon: '#131d31', sunColor: '#8fa9dc', sunI: .95, el: 38, haze: '#0c1422', sunHaze: '#0a1020', dens: .0007, clouds: .3, stars: 1, exposure: 1.35, night: 1 };
 export const TOD = { golden: ['Golden hour', GOLD], day: ['Midday', DAY], night: ['Night', NIGHT] };
 
@@ -12,7 +12,7 @@ export const TRACKS = [
   { id: 'newyork', name: 'Manhattan Avenues', place: 'New York', blurb: 'Skyscraper canyons, yellow cabs and tight corners', seed: 5, city: 1, side: 'right', halfW: 8, lim: [8.1, 8.1], az: 205, y: [0, []], lines: 'city', traffic: ['cab', 'sedan', 'suv', 'cab', 'truck'],
     grid: [[-4, -4], [3, -4], [3, -1], [5, -1], [5, 4], [0, 4], [0, 1], [-2, 1], [-2, 5], [-4, 5]], signs: [] },
   { id: 'uk', name: 'Highland Pass', place: 'United Kingdom', blurb: 'Dry-stone walls, green fells and a still loch', seed: 23, R: 560, h: [[2, .15, 2.1], [3, .12, .4], [4, .06, 1.3], [7, .035, .2], [11, .014, 1]], y: [34, [[1, 10, 1], [3, 9, .2], [7, 3.5, 1.4]]], side: 'left', halfW: 4, lim: [5.7, 5.7], az: 235, sea: 6, loch: 1,
-    lines: 'uk', grass: ['#4a6029', '#75803f'], dirt: '#6a5a3e', rock: ['#77766f', '#4f4f4b'], rockAt: [.40, .62], tuft: ['#6c8a36', '#88984a', '#56752c', '#a39a55'], trees: [['oak', 1300], ['pine', 500], ['bush', 1500]], traffic: ['hatch', 'sedan', 'suv', 'hatch', 'truck'], barrier: 'wall', clouds: .72,
+    lines: 'uk', grass: ['#4a6029', '#75803f'], dirt: '#6a5a3e', rock: ['#77766f', '#4f4f4b'], rockAt: [.40, .62], tuft: ['#6c8a36', '#88984a', '#56752c', '#a39a55'], trees: [['oak', 1300], ['pine', 500], ['bush', 1500]], traffic: ['hatch', 'sedan', 'suv', 'hatch', 'truck'], barrier: 'wall', clouds: .6,
     signs: [['uk', 'Glencairn  12', 'Fort Alder  31'], ['uk', 'Loch Ness', 'A82'], ['uk', 'Passing Place', ''], ['uk', 'Kirkton  3', 'Inverdale  19']] },
   { id: 'arizona', name: 'Route 66 Mesas', place: 'USA', blurb: 'Red-rock desert and long flat-out straights', seed: 31, R: 730, h: [[2, .26, .2], [3, .07, 1.1], [5, .03, 2]], y: [12, [[2, 4, 1], [5, 2.2, .5]]], side: 'right', halfW: 5.2, lim: [12, 12], az: 240,
     lines: 'us', grass: ['#b06a3c', '#c98a55'], dirt: '#b87446', rock: ['#b5562c', '#8a3c20'], rockAt: [.22, .42], strata: 1, tuft: ['#a99a58', '#8c8a4a', '#bda766'], trees: [['cactus', 300], ['joshua', 420], ['bush', 3000], ['rocks', 900]], traffic: ['suv', 'truck', 'sedan', 'truck'], poles: 1, barrier: 'fence',
