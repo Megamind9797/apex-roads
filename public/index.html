@@ -23,9 +23,12 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
 #side{grid-area:1/3/3/4;margin-bottom:14px;display:flex;flex-direction:column;gap:14px;align-self:start}
 .pan{background:var(--pan);border-radius:10px;padding:15px 16px}
 .pan h3{font-size:22px;line-height:1.05;margin-bottom:5px}.pan p{color:var(--dim);font-size:16px}
-#qr{background:#fff;border-radius:8px;overflow:hidden;margin:10px 0;line-height:0}#qr svg{width:100%;height:auto;max-height:min(34vh,calc(100vh - 520px));min-height:150px}
+#qr{background:#fff;border-radius:8px;overflow:hidden;margin:10px 0;line-height:0}#qr svg{width:100%;height:auto;max-height:min(26vh,calc(100vh - 690px));min-height:130px}
 #pair small{display:block;color:var(--dim);font-size:14px;word-break:break-all;margin-bottom:8px}#pair .row{display:flex;gap:6px;flex-wrap:wrap}#pair select,#pair button{font-size:15px;padding:5px 9px;max-width:100%}
 .opt{display:flex;flex:0 0 100%;align-items:center;gap:8px;padding:8px 14px}.opt select{flex:1;min-width:0;padding:5px 8px}.opt label{color:var(--dim)}.opt select+label{margin-left:10px}
+#mp input{font:inherit;color:#fff;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:6px;padding:6px 10px;width:100%;min-width:0;user-select:text}#mp input::placeholder{color:#aeb6c1}#mp input:focus-visible{outline:3px solid var(--org);outline-offset:1px}#mpIn{text-transform:uppercase}#mpIn::placeholder{text-transform:none}#mpOff{display:flex;flex-direction:column;gap:7px}#mp .row{display:flex;gap:7px}#mp .wide{background:#fff;color:#14171d;border-color:#fff}
+#mp .code{display:flex;align-items:center;justify-content:space-between;gap:8px}#mp .code b{font-size:38px;line-height:1;letter-spacing:.08em}#mp .code button,#mpLeave,#mpStop{font-size:15px;padding:5px 9px}#mpMsg{color:#ffd08a;margin:6px 0}#mpList{list-style:none;padding:0;margin:8px 0;max-height:30vh;overflow:auto}#mpList li{display:grid;grid-template-columns:12px auto 1fr;gap:8px;align-items:center;padding:3px 0}#mpList i{width:12px;height:12px;border-radius:3px}#mpList span{color:var(--dim);font-size:15px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pair.small #pq{display:none}.lock .tc:not(.sel){opacity:.45;pointer-events:none}button:disabled,select:disabled{opacity:.55;cursor:default}#go:disabled{background:#555d69;filter:none}
 #bottom{grid-area:3/1/4/4;display:flex;flex-wrap:wrap;gap:14px;align-items:stretch}
 #tracks{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;flex:1;min-width:0}
 .tc{position:relative;height:132px;padding:0;border:3px solid transparent;border-radius:10px;overflow:hidden;background:#222a35 center/cover;text-align:left;min-width:0}.tc:hover{border-color:rgba(255,255,255,.5)}
@@ -54,6 +57,10 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
  <div id="car"><h2 id="brand"></h2><h1 id="cname" class="big"></h1><div id="stats"></div><div class="nav"><button id="prev" aria-label="Previous car">&#9664;</button><button id="next" aria-label="Next car">&#9654;</button><div id="cols"></div></div></div>
  <div id="side">
   <div class="pan" id="pair"><h3 id="pt">Scan to drive with your phone</h3><p id="pp">Use the same Wi-Fi as this PC.</p><p id="gpu" hidden></p><div id="pq"><div id="qr"></div><small id="url"></small><p id="cert" style="margin-bottom:8px">Your phone will warn about the connection once. Tap Advanced, then Proceed: the page is served by your own PC.</p><div class="row"><button id="alt"></button><select id="net" aria-label="Network"></select></div></div></div>
+ <div class="pan" id="mp"><h3>Play with friends</h3>
+   <div id="mpOff"><input id="mpName" maxlength="14" aria-label="Your name" autocomplete="off"><button id="mpMake" class="wide">Create a room</button><div class="row"><input id="mpIn" placeholder="Room code" aria-label="Room code" autocomplete="off" spellcheck="false"><button id="mpJoin">Join</button></div></div>
+   <p id="mpMsg" role="status" hidden></p><button id="mpStop" hidden>Cancel</button>
+   <div id="mpOn" hidden><div class="code"><b id="mpCode"></b><button id="mpCopy">Copy invite link</button></div><p id="mpHint"></p><ul id="mpList"></ul><button id="mpLeave">Leave room</button></div></div>
  </div>
  <div id="bottom">
   <div class="pan opt"><label for="mode">Mode</label><select id="mode"><option value="free">Free roam</option><option value="race1">Race, 1 lap</option><option value="race3">Race, 3 laps</option></select>

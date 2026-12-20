@@ -4,6 +4,7 @@ const os = require('os'), dgram = require('dgram'), { exec, spawn } = require('c
 const { WebSocketServer } = require('ws');
 const QRCode = require('qrcode');
 const selfsigned = require('selfsigned');
+const multi = require('./rooms.js');
 
 const PORT = +process.env.PORT || 3000, SPORT = PORT + 443;
 const HOSTED = !!(process.env.HOSTED || process.env.RENDER);
@@ -94,6 +95,7 @@ wss.on('connection', (ws, req, role, id) => {
 setInterval(() => wss.clients.forEach(ws => { if (!ws.alive) return ws.terminate(); ws.alive = false; ws.ping(); }), 4000);
 function upgrade(req, sock, head) {
   const u = new URL(req.url, 'http://x'), role = u.searchParams.get('role'), id = u.searchParams.get('room') || '';
+  if (u.pathname === '/mp') { sock.setNoDelay(true); return wss.handleUpgrade(req, sock, head, ws => multi.join(ws, u.searchParams)); }
   if (u.pathname !== '/ws' || !['game', 'phone'].includes(role) || !/^[A-Z0-9]{4,8}$/.test(id)) return sock.destroy();
   sock.setNoDelay(true);
   wss.handleUpgrade(req, sock, head, ws => wss.emit('connection', ws, req, role, id));
