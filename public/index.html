@@ -32,7 +32,7 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
 #views{position:fixed;inset:0;pointer-events:none;background:none}.view{position:absolute;overflow:hidden;box-shadow:0 0 0 1.5px #05070a}.hudv{position:absolute;left:0;top:0;transform-origin:0 0;text-shadow:0 1px 6px rgba(0,0,0,.65)}.view .who{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:20px;font-style:italic;background:rgba(10,13,19,.6);padding:1px 12px;border-radius:6px}
 .lock .tc:not(.sel){opacity:.45;pointer-events:none}button:disabled,select:disabled{opacity:.55;cursor:default}#go:disabled{background:#555d69;filter:none}
 #bottom{grid-area:3/1/4/4;display:flex;flex-wrap:wrap;gap:14px;align-items:stretch}
-#tracks{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;flex:1;min-width:0}
+#tracks{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;flex:1;min-width:0}
 .tc{position:relative;height:132px;padding:0;border:3px solid transparent;border-radius:10px;overflow:hidden;background:#222a35 center/cover;text-align:left;min-width:0}.tc:hover{border-color:rgba(255,255,255,.5)}
 .tc.sel{border-color:#fff}.tc div{position:absolute;inset:auto 0 0 0;padding:26px 10px 8px;background:linear-gradient(transparent,rgba(5,8,14,.88))}.tc b{display:block;font-size:19px;line-height:1.02}.tc span{font-size:15px;color:#dfe4ea}
 #go{background:linear-gradient(100deg,var(--pink),var(--org));border:0;font-size:36px;padding:0 46px;border-radius:10px}#go:hover{filter:brightness(1.12)}
@@ -41,6 +41,7 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
 #tach{position:absolute;right:26px;bottom:22px;width:250px;height:250px}
 #map{position:absolute;left:26px;bottom:26px;width:190px;height:190px}
 #tl{position:absolute;left:28px;top:22px}#tl .p{font-size:58px}#tl .p small{font-size:26px}#tl div{font-variant-numeric:tabular-nums;font-size:21px}
+#run{margin-top:10px;font-size:19px;min-width:230px}#run:empty{display:none}#run div{display:flex;justify-content:space-between;gap:18px;line-height:1.35}#run span{opacity:.75}
 #skill{position:absolute;right:30px;top:20px;text-align:right}#skill b{font-size:40px;display:block;line-height:1}#skill span{font-size:19px;color:#ffe08a}
 #msg{position:absolute;left:50%;top:24%;transform:translateX(-50%);font-size:52px;text-align:center;opacity:0;transition:opacity .15s;white-space:nowrap}#msg.on{opacity:1}
 #count{position:absolute;left:50%;top:36%;transform:translate(-50%,-50%);font-size:190px}
@@ -74,7 +75,7 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
 </div>
 <div id="load" hidden><h1 class="big" id="lt"></h1><p id="lp"></p><div id="bar"><i></i></div></div>
 <div id="hud" hidden>
- <div id="tl"><div class="p big" id="pos"></div><div id="lap"></div><div id="time"></div><div id="best"></div></div>
+ <div id="tl"><div class="p big" id="pos"></div><div id="lap"></div><div id="time"></div><div id="best"></div><div id="run"></div></div>
  <div id="skill"><b class="big" id="sc"></b><span id="sn"></span></div>
  <canvas id="map" width="380" height="380"></canvas><canvas id="tach" width="500" height="500"></canvas>
  <div id="msg" class="big"></div><div id="count" class="big"></div><div id="ctl"></div>
