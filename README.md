@@ -11,6 +11,8 @@ A realistic driving game for your PC browser. Your phone is the steering wheel, 
 
 If the phone page does not open, Windows Firewall is probably blocking it. Allow **Node.js** for private *and* public networks (your antivirus may ask too).
 
+**Several players on one screen:** up to four phones can scan the same QR code. Each phone gets its own car and its own part of the screen.
+
 ## Phone controls
 
 - **Tilt / Wheel**: turn the phone, or turn the wheel on the screen.
