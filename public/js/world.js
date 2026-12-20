@@ -5,7 +5,7 @@ import { makeSky, installHaze } from './sky.js';
 import { TOD } from './tracks.js';
 import { makeAir } from './air.js';
 import { bakeLight, noLight, moveClouds } from './light.js';
-import { surf, skin, skyMap, SKY, model, GL, photograph, impostor as imp8 } from './scan.js';
+import { surf, pic, skin, skyMap, SKY, model, GL, photograph, impostor as imp8 } from './scan.js';
 import { roomMaterial, mirrorStreet } from './cityfx.js';
 import { buildCar, TRAFFIC } from './cars.js';
 import { bake, twin, noMirror, instShadow } from './fast.js';
@@ -74,7 +74,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
 
   const track = new Track(T), { n, ds, length } = track, updates = [], lodItems = [];
   const aniso = renderer.capabilities.getMaxAnisotropy();
-  const asphalt = await surf('worn', aniso);
+  const asphalt = await surf('road_fine', aniso);
   const std = o => new THREE.MeshStandardMaterial(o);
   const mesh = (g, m, cast, recv = true) => { const o = new THREE.Mesh(g, m); o.castShadow = !!cast; o.receiveShadow = recv; scene.add(o); return o; };
 
@@ -208,36 +208,52 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return g;
   };
   await tick(.42, 'Surfacing the road');
-  const W = T.halfW, Y = 'vec3(.86,.56,.07)', Wh = 'vec3(.80,.80,.76)';
+  const W = T.halfW, Y = 'vec3(.66,.41,.055)', Wh = 'vec3(.66,.66,.63)';
   const LN = { us: [[-.16, .11, 0, 0, Y], [.16, .11, 0, 0, Y], [-(W - .75), .12, 0, 0, Wh], [W - .75, .12, 0, 0, Wh]], uk: [[0, .11, 4, 5, Wh], [-(W - .28), .10, 0, 0, Wh], [W - .28, .10, 0, 0, Wh]], eu: [[0, .12, 4.5, 4.5, Wh], [-(W - .25), .12, 0, 0, Wh], [W - .25, .12, 0, 0, Wh]], in: [[0, .12, 3, 6, Wh], [-(W - .3), .14, 0, 0, Wh], [W - .3, .14, 0, 0, Wh]], city: [[-4, .13, 3, 7, Wh], [0, .13, 0, 0, Wh], [4, .13, 3, 7, Wh], [-7.6, .1, 0, 0, Wh], [7.6, .1, 0, 0, Wh]] }[T.lines];
   if (T.city) { LN[1] = [-.18, .12, 0, 0, Y]; LN.push([.18, .12, 0, 0, Y]); }
   const lane = T.city ? [2, 6] : [W / 2 - .2], wet = T.city ? (night ? .75 : .25) : LK === 'saputara' ? .42 : 0;
   const hideM = [], mirror = T.city && Q.mirror ? mirrorStreet(renderer, scene, hideM, Q.mirror) : null;
-  const patina = await surf('asphalt', aniso), roadMat = std({ roughness: .9, metalness: 0 }); patch(roadMat, 'road' + T.id + night + !!Q.lite, s => { if (Q.lite) s.defines = { ...s.defines, LITE: 1 };
-    Object.assign(s.uniforms, { tS: { value: asphalt.map }, nS: { value: asphalt.normal }, tD: { value: (gB || concrete).map }, tM: { value: patina.map }, nM: { value: patina.normal } }, mirror?.U); WPOS(s);
+  // the road: a photographed old surface (9 m of it at a time), close-up grain, cracks, sealed joints, repairs, oil, tyre marks and worn paint
+  const patina = await surf('road_macro', aniso), crack = await pic('road_crack', aniso), roadMat = std({ roughness: .9, metalness: 0 }), AGE = { california: [.150, .146, .140], arizona: [.190, .176, .162], uk: [.112, .112, .111], kutch: [.165, .158, .147], saputara: [.112, .107, .101], dolomiti: [.140, .138, .134] }[LK] || [.098, .098, .101];
+  patch(roadMat, 'road' + T.id + night + !!Q.lite, s => { if (Q.lite) s.defines = { ...s.defines, LITE: 1 };
+    Object.assign(s.uniforms, { tS: { value: asphalt.map }, nS: { value: asphalt.normal }, tD: { value: (gB || concrete).map }, tM: { value: patina.map }, nM: { value: patina.normal }, tC: { value: crack } }, mirror?.U); WPOS(s);
     if (mirror) rep(s, 'fragmentShader', '#include <opaque_fragment>', mirror.glsl('min(1.,rW*1.25+.16)', '(wn.xz*.06+(bl-1.)*.004)') + '\n#include <opaque_fragment>');
     rep(s, 'vertexShader', '#include <common>', '#include <common>\nvarying vec2 vRd;'); rep(s, 'vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\nvRd=uv;');
     rep(s, 'fragmentShader', '#include <common>', `#include <common>
-      varying vec2 vRd;uniform sampler2D tS,nS,tD,tM,nM;vec3 rdN;${GL}${mirror ? 'uniform sampler2D tMir;uniform mat4 mMir;' : ''}float rW,rL,rS;
-      float ln(float u,float o,float w,float v,float d,float g,float f){float a=smoothstep(w*.5+f,w*.5-f,abs(u-o))*min(1.,w/f*.6);return d>0.?a*step(fract(v/(d+g)),d/(d+g)):a;}`);
+      varying vec2 vRd;uniform sampler2D tS,nS,tD,tM,nM,tC;vec3 rdN;${GL}${mirror ? 'uniform sampler2D tMir;uniform mat4 mMir;' : ''}float rW,rL,rS;
+      float ln(float u,float o,float w,float v,float d,float g,float f){float a=smoothstep(w*.5+f,w*.5-f,abs(u-o))*min(1.,w/f*.6);return d>0.?a*step(fract(v/(d+g)),d/(d+g)):a;}
+      float gs(float x,float w){x/=w;return exp(-x*x);}`);
     rep(s, 'fragmentShader', '#include <map_fragment>', `
-      float u=vRd.x,v=vRd.y,f=fwidth(u)*.75+.004,dst=length(vViewPosition);vec3 n1,n2;
-      vec3 aw=nt(tS,nS,vRd*.55,n1)/avg(tS),am=nt(tM,nM,vRd*.085,n2)/avg(tM);aw=mix(vec3(dot(aw,vec3(.333))),aw,.35);
-      float bl=.45+1.1*sf2(vRd*vec2(.30,.07)),fine=aw.g;rdN=n1+n2*.4;
-      vec3 c=vec3(.088,.087,.086)*mix(vec3(1.),aw,mix(.72,.35,smoothstep(8.,60.,dst)))*mix(vec3(1.),am,.85)*mix(.80,1.16,clamp(bl-.4,0.,1.));
-      float tr=0.;${lane.map(l => `tr+=exp(-pow((abs(u)-${(l - .78).toFixed(2)})/.30,2.))+exp(-pow((abs(u)-${(l + .78).toFixed(2)})/.30,2.));`).join('')}
-      c*=1.-.17*tr;
-      vec2 cell=floor(vec2(u/3.7+10.,v/23.));float pr=sh2(cell);c*=pr>.93?.80:1.;   // repair patches
-      float worn=.62+.38*smoothstep(.75,1.1,fine);
-      ${LN.map(([o, w, d, g, col]) => `c=mix(c,${col}*worn,ln(u,${o.toFixed(2)},${w.toFixed(2)},v,${d.toFixed(1)},${g.toFixed(1)},f)*.92);`).join('\n')}
-      ${T.city ? 'vec2 gp=abs(mod(vW.xz+vec2(55.,40.),vec2(110.,80.))-vec2(55.,40.));bool ax=abs(dFdx(v)*dFdy(vW.x)-dFdy(v)*dFdx(vW.x))<abs(dFdx(v)*dFdy(vW.z)-dFdy(v)*dFdx(vW.z));float q=ax?gp.x:gp.y;float cw=step(12.2,q)*step(q,15.6)*step(.5,fract(u/1.1))*step(abs(u),7.4);c=mix(c,' + Wh + '*worn,cw*.85);' : ''}
-      float edge=${T.city ? '0.' : `smoothstep(-.12,.35,abs(u)-${W.toFixed(2)}+(bl-1.)*.55+(fine-1.)*.35)`};
-      c=mix(c,${T.city ? 'c' : `rc(texture2D(tD,vW.xz*.36).rgb,avg(tD),${G3(T.dirt)},.6)`},edge);
+      float u=vRd.x,v=vRd.y,f=fwidth(u)*.75+.004,fv=fwidth(v),dst=length(vViewPosition),near1=1.-smoothstep(6.,48.,dst);vec3 n1,n2;
+      vec3 aw=nt(tS,nS,vRd*.47,n1)/avg(tS),am=nt(tM,nM,vRd*.108,n2)/avg(tM);
+      float bl=.45+1.1*sf2(vRd*vec2(.30,.07)),fine=aw.g,lum=am.g,lf=abs(u)-${lane[0].toFixed(2)};
+      ${lane[1] ? `if(abs(u)>${((lane[0] + lane[1]) / 2).toFixed(2)})lf=abs(u)-${lane[1].toFixed(2)};` : ''}
+      vec3 c=vec3(${AGE})*mix(vec3(1.),aw,mix(.35,.95,near1))*mix(vec3(1.),am,.92)*mix(.82,1.18,clamp(bl-.4,0.,1.));
+      float oil=gs(lf,.42)*(.55+.9*sn2(vec2(v*.045,7.))),tr=gs(abs(lf)-.78,.27);c*=1.-.15*oil;c*=1.+.07*tr*(1.-oil);
+      // repaired patches with sealed edges
+      vec2 cq=vec2(u/3.4+10.5,v/19.),ci=floor(cq),cf=cq-ci;float pr=sh2(ci),pw=.20+.5*sh2(ci+9.);float px=min(cf.x-.07,.93-cf.x)*3.4,pv=min(cf.y-.1,.1+pw-cf.y)*19.,pe=min(px,pv),pt=step(.90,pr)*smoothstep(-.01-f,.01+f,pe);
+      c=mix(c,c*.70+.002,pt);float tar=step(.90,pr)*smoothstep(.05+f,.02,abs(pe))*step(-.05,px)*step(-.05,pv)*(1.-${T.city ? '.5' : '.15'});
+      // cracks sealed with tar: across the road, and wandering along it
+      for(int i=0;i<2;i++){float L=i==0?23.:41.,k=floor(v/L),h=sh2(vec2(k,float(i)*3.+1.)),q=v-k*L-L*(.2+.6*h)-(sn2(vec2(u*.55,k+float(i)*7.))-.5)*1.5-(sn2(vec2(u*2.7,k))-.5)*.28;tar=max(tar,step(.38,h)*smoothstep(.055+fv,.018,abs(q))*smoothstep(0.,.3,sn2(vec2(u*.35+k*3.,h*9.))-.18));}
+      {float k=v*.013,w0=(sn2(vec2(v*.11,2.))-.5)*.55+(sn2(vec2(v*.7,5.))-.5)*.14;tar=max(tar,smoothstep(.050+f,.016,abs(u-${(W * .46).toFixed(2)}-w0))*smoothstep(.42,.58,sn2(vec2(k,1.))));tar=max(tar,smoothstep(.050+f,.016,abs(u+${(W * .52).toFixed(2)}-w0*.8))*smoothstep(.46,.6,sn2(vec2(k,11.))));}
+      // open cracks from a photograph, in worn places only
+      #ifndef LITE
+      {float wk=smoothstep(.56,.74,sn2(vRd*vec2(.21,.042)+4.))*(1.-pt);if(wk>.01){float ck=dot(texture2D(tC,vRd*vec2(.5,.5)).rgb,vec3(.333))/dot(avg(tC),vec3(.333));c*=mix(1.,clamp(ck*1.15,.18,1.1),wk*mix(.45,1.,near1));}}
+      #endif
+      // tyre marks
+      {float sk=0.,ws=(sn2(vec2(v*.021,3.))-.5)*.7;for(int i=0;i<2;i++){float z=float(i),g=smoothstep(.60,.78,sn2(vec2(v*.016+z*31.,z*5.+sign(u)*2.)));sk+=g*(gs(lf+ws*(1.-z*1.7)-.74,.10)+gs(lf+ws*(1.-z*1.7)+.74,.10));}c*=1.-.50*min(sk,1.)*(.5+.5*fine)*(1.-pt*.5);}
+      c=mix(c,vec3(.021,.021,.022),tar*.86);
+      // paint, rubbed off by tyres, cracks and weather
+      float worn=smoothstep(.30,.86,lum*.42+fine*.34+(sn2(vRd*vec2(2.6,.55))-.5)*.75+.08)*(1.-tar*.55);
+      ${LN.map(([o, w, d, g, col]) => `c=mix(c,${col}*mix(.82,1.06,clamp(lum-.3,0.,1.)),ln(u,${o.toFixed(2)},${w.toFixed(2)},v,${d.toFixed(1)},${g.toFixed(1)},f)*mix(.30,.95,worn));`).join('\n')}
+      ${T.city ? 'vec2 gp=abs(mod(vW.xz+vec2(55.,40.),vec2(110.,80.))-vec2(55.,40.));bool ax=abs(dFdx(v)*dFdy(vW.x)-dFdy(v)*dFdx(vW.x))<abs(dFdx(v)*dFdy(vW.z)-dFdy(v)*dFdx(vW.z));float q=ax?gp.x:gp.y;float cw=step(12.2,q)*step(q,15.6)*step(.5,fract(u/1.1))*step(abs(u),7.4);c=mix(c,' + Wh + ',cw*mix(.35,.9,worn));' : ''}
+      float edge=${T.city ? '0.' : `smoothstep(-.10,.26,abs(u)-${W.toFixed(2)}+(bl-1.)*.62+(fine-1.)*.30+(sn2(vRd*vec2(.9,1.9))-.5)*.45)`};
+      ${T.city ? '' : `vec3 dt=rc(texture2D(tD,vW.xz*.36).rgb,avg(tD),${G3(T.dirt)},.6);c=mix(c,dt*.8,.42*smoothstep(1.5,.0,${W.toFixed(2)}-abs(u)+(bl-1.)*1.2)*smoothstep(.30,.75,sn2(vRd*vec2(1.1,.16)+2.)+fine*.12));c=mix(c,dt,edge);`}
       rW=${wet.toFixed(2)}*smoothstep(.80,1.12,bl*.75+.28*(1.-tr*.2))*(1.-edge);c*=1.-.45*rW;
-      rS=mix(.86-.12*tr,.95,edge);
+      rS=mix(mix(.90-.13*tr-.10*oil,.48,tar*.7),.95,edge);rdN=(n1*mix(.45,1.,near1)+n2*.55)*(1.-tar*.8);
       diffuseColor.rgb*=c;`);
     rep(s, 'fragmentShader', '#include <roughnessmap_fragment>', 'float roughnessFactor=mix(rS,.07,rW);');
-    rep(s, 'fragmentShader', '#include <normal_fragment_maps>', `vec3 rn=rdN;vec3 wn=normalize(vWN+vec3(rn.x,0.,rn.y)*.34*(1.-rW)*smoothstep(60.,5.,dst));normal=normalize((viewMatrix*vec4(wn,0.)).xyz);`);
+    rep(s, 'fragmentShader', '#include <normal_fragment_maps>', `vec3 rn=rdN;vec3 wn=normalize(vWN+vec3(rn.x,0.,rn.y)*.42*(1.-rW)*smoothstep(70.,5.,dst));normal=normalize((viewMatrix*vec4(wn,0.)).xyz);`);
   });
   const sw = W + 1.5, prof = T.city ? [-W - 2.4, -W / 2, 0, W / 2, W + 2.4].map(l => [l, 0]) : [[-sw - 1, -.45], [-sw, -.03], [-W, 0], [-W / 2, .04], [0, .06], [W / 2, .04], [W, 0], [sw, -.03], [sw + 1, -.45]], CHUNK = length / Math.round(length / 160);
   for (let s = 0; s < length - 1; s += CHUNK) { const g = strip(prof, s, s + CHUNK, T.city ? 2 : 3), m = mesh(g, roadMat); m.matrixAutoUpdate = false; m.userData.keep = 1; hideM.push(m); }

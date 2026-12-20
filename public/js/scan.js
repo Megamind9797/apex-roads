@@ -5,6 +5,7 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 const TL = new THREE.TextureLoader(), cache = {};
 const tex = (url, srgb, flip, aniso) => cache[url] ||= TL.loadAsync(url).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = flip; t.anisotropy = aniso; return t; });
 export const surf = async (name, aniso = 8) => { const [map, normal] = await Promise.all([tex(`/scan/t/${name}_d.webp`, true, true, aniso), tex(`/scan/t/${name}_n.webp`, false, true, aniso)]); return { map, normal }; };
+export const pic = (name, aniso = 8) => tex(`/scan/t/${name}_d.webp`, true, true, aniso);
 export const skin = async name => { const [map, normal] = await Promise.all([tex(`/scan/m/${name}_d.webp`, true, false, 4), tex(`/scan/m/${name}_n.webp`, false, false, 4)]); return { map, normal }; };
 export const skyMap = name => cache['sky' + name] ||= new HDRLoader().loadAsync(`/scan/sky/${name}.hdr`).then(t => { t.wrapS = THREE.RepeatWrapping; return t; });
 // Where the sun sits in each photographed sky: elevation in degrees, horizontal position 0..1
