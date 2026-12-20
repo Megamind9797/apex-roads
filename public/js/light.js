@@ -6,14 +6,19 @@ import * as THREE from 'three';
 const own = o => { o.clone = () => o; return o; };
 const none = own(new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)); none.needsUpdate = true;
 const box = own(new THREE.Vector4(0, 60, 0, 0)), bounce = own(new THREE.Vector3()), map = { value: none };
+const cloudTex = { value: none }, drift = own(new THREE.Vector4(0, 0, 0, .0011));   // x, y: how far the clouds have moved, z: how dark their shadows are
+function clouds() { if (cloudTex.value !== none) return; const S = 128, d = new Uint8Array(S * S * 4), G = {}; const r = (x, y, p) => G[`${((x % p) + p) % p},${((y % p) + p) % p},${p}`] ??= Math.random(); const n = (x, y, p) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return (r(i, j, p) * (1 - u) + r(i + 1, j, p) * u) * (1 - v) + (r(i, j + 1, p) * (1 - u) + r(i + 1, j + 1, p) * u) * v; };
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { let s = 0, a = .5; for (const p of [4, 8, 16, 32]) { s += n(i / S * p, j / S * p, p) * a; a *= .5; } const q = Math.max(0, Math.min(1, (s - .44) / .13)); d[(j * S + i) * 4] = q * q * (3 - 2 * q) * 255; d[(j * S + i) * 4 + 3] = 255; }
+  const t = own(new THREE.DataTexture(d, S, S)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; cloudTex.value = t; }
+export function moveClouds(t) { drift.x = t * .0042 % 1; drift.y = t * .0019 % 1; }
 const C = THREE.ShaderChunk;
-for (const k of ['standard', 'physical']) Object.assign(THREE.ShaderLib[k].uniforms, { lfMap: map, lfBox: { value: box }, lfBounce: { value: bounce } });
-C.lights_pars_begin = 'uniform sampler2D lfMap;uniform vec4 lfBox;uniform vec3 lfBounce;\n' + C.lights_pars_begin;
+for (const k of ['standard', 'physical']) Object.assign(THREE.ShaderLib[k].uniforms, { lfMap: map, lfBox: { value: box }, lfBounce: { value: bounce }, lfCloud: cloudTex, lfDrift: { value: drift } });
+C.lights_pars_begin = 'uniform sampler2D lfMap;uniform vec4 lfBox;uniform vec3 lfBounce;uniform sampler2D lfCloud;uniform vec4 lfDrift;\n' + C.lights_pars_begin;
 const put = (chunk, a, b) => { if (!C[chunk].includes(a)) throw Error('light map: shader changed at ' + a); C[chunk] = C[chunk].replace(a, b); };
 put('lights_fragment_begin', 'IncidentLight directLight;', `IncidentLight directLight;
   float lfSun=1.,lfSky=1.;
   if(lfBox.x>0.){vec3 lfW=((vec4(geometryPosition,1.)-viewMatrix[3])*viewMatrix).xyz;vec2 lfE=abs(lfW.xz)/lfBox.x;float lfI=1.-smoothstep(.94,1.,max(lfE.x,lfE.y));
-    vec3 lf=mix(vec3(1.),textureLod(lfMap,lfW.xz/lfBox.x*.5+.5,0.).rgb,lfI);lfSun=lf.r*mix(1.,lf.g,smoothstep(lfBox.y*.65,lfBox.y*1.15,length(geometryPosition)));lfSky=lf.b;}`);
+    vec3 lf=mix(vec3(1.),textureLod(lfMap,lfW.xz/lfBox.x*.5+.5,0.).rgb,lfI);lfSun=lf.r*mix(1.,lf.g,smoothstep(lfBox.y*.65,lfBox.y*1.15,length(geometryPosition)));lfSky=lf.b;if(lfDrift.z>0.)lfSun*=1.-lfDrift.z*textureLod(lfCloud,lfW.xz*lfDrift.w+lfDrift.xy,0.).r;}`);
 put('lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= lfSun;');
 put('lights_fragment_begin', 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );', 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );\n\tirradiance += lfBounce * lfSun * ( .5 - .5 * inverseTransformDirection( geometryNormal, viewMatrix ).y );');
 C.lights_fragment_maps += `
@@ -24,10 +29,11 @@ C.lights_fragment_maps += `
   radiance *= mix( .5, 1., lfSky );
 #endif
 `;
-export function noLight() { box.x = 0; bounce.set(0, 0, 0); }
+export function noLight() { box.x = 0; drift.z = 0; bounce.set(0, 0, 0); }
 
 // half: half the width of the land; ground(x,z): its height; trees: [x, z, size]; sun: direction to the sun
-export function bakeLight({ half, ground, trees, sun, near, bounceColor, size = 1024 }) {
+export function bakeLight({ half, ground, trees, sun, near, bounceColor, cloud = 0, size = 1024 }) {
+  if (cloud) clouds(); drift.z = cloud;
   const N = size, cell = half * 2 / N, d = new Uint8Array(N * N * 4), L = Math.hypot(sun.x, sun.z), sx = sun.x / L, sz = sun.z / L, rise = sun.y / L, at = i => (i + .5) * cell - half;
   // heights once, then everything reads the table
   const H = new Float32Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = ground(at(i), at(j));

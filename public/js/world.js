@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeSky, installHaze } from './sky.js';
 import { TOD } from './tracks.js';
-import { bakeLight, noLight } from './light.js';
+import { makeAir } from './air.js';
+import { bakeLight, noLight, moveClouds } from './light.js';
 import { surf, skin, skyMap, SKY, model, GL, photograph, impostor as imp8 } from './scan.js';
 import { roomMaterial, mirrorStreet } from './cityfx.js';
 import { buildCar, TRAFFIC } from './cars.js';
@@ -113,6 +114,11 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
       track.locate(x, z, i0, o); const side = o.lat > 0 ? 1 : -1, d = Math.hypot(x - o.x, z - o.z), e = d - lim(o.i, side) - 1.6 - (T.flat ? 0 : CELL * .55); dist[k] = d;
       hgt[k] = e <= 0 ? o.y - .16 : mix(o.y - .16 + shape(e, side, o.i, x, z), base(x, z, side === outside), sstep(T.flat ? 8 : 35, T.flat ? 50 : 215, e));
     }
+    const AMP = { california: 9, uk: 8, arizona: 5, saputara: 12, dolomiti: 7 }[LK] || 0, cut = (x, z) => { const wx = x + (fbm(x * .011, z * .011, 2) - .5) * 60, wz = z + (fbm(x * .011 + 7, z * .011 + 3, 2) - .5) * 60; return ridge(wx * .0135 + 4, wz * .0135, 3) * .72 + ridge(wx * .041, wz * .041 + 9, 2) * .28 - .46; };
+    if (AMP) { const h0 = hgt.slice(); for (let b = 1; b < GN - 1; b++) for (let a = 1; a < GN - 1; a++) { const k = b * GN + a, x = a * CELL - HALF, z = b * CELL - HALF, e = dist[k] - track.limL - 3, f = sstep(4, 46, e); if (f <= 0 || h0[k] < (T.sea ?? -99) + 1) continue;
+      const sl = Math.hypot(h0[k + 1] - h0[k - 1], h0[k + GN] - h0[k - GN]) / CELL / 2; let h = h0[k] + cut(x, z) * AMP * 2 * f * (.35 + Math.min(1.1, sl * 1.5));   // gullies bite where it is steep
+      if (LK === 'arizona') { const st = 8.5, q = (h + fbm(x * .02, z * .02, 2) * 5) / st, i = Math.floor(q), u = q - i, ht = (i + sstep(.50, .86, u) * .82 + u * .18) * st - fbm(x * .02, z * .02, 2) * 5; h = mix(h, ht, f * sstep(.10, .30, sl) * .92); }   // sandstone in steps
+      hgt[k] = Math.max(h, Math.min(h0[k], (T.sea ?? -99) + 1)); } }
   } else { hgt.fill(-.05); dist.fill(99); }
   const gIdx = (x, z) => { const a = clamp((x + HALF) / CELL, 0, GN - 1.001), b = clamp((z + HALF) / CELL, 0, GN - 1.001), i = a | 0, j = b | 0; return [i, j, a - i, b - j]; };
   const sample = (A, x, z) => { const [i, j, u, v] = gIdx(x, z), k = j * GN + i; return u + v < 1 ? A[k] + (A[k + 1] - A[k]) * u + (A[k + GN] - A[k]) * v : A[k + GN + 1] + (A[k + GN] - A[k + GN + 1]) * (1 - u) + (A[k + 1] - A[k + GN + 1]) * (1 - v); };
@@ -136,6 +142,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
       rep(s, 'fragmentShader', '#include <map_fragment>', `
         vec2 p=vW.xz;vec3 wn=normalize(vWN);vec3 w=pow(abs(wn),vec3(5.));w/=w.x+w.y+w.z;float L=length(vViewPosition);
         float mac=.5+sf2(p*.011),mid=.5+sf2(p*.085+5.),far=smoothstep(25.,170.,L),vfar=smoothstep(350.,1600.,L);
+        vec2 rl1=texture2D(nR,p*.0125+.3).xy*2.-1.,rl2=texture2D(nR,p.yx*.037).xy*2.-1.,rel=(rl1*.9+rl2*.6)*${T.salt ? '.12' : '1.'};float cav=clamp(1.+(rl1.y+rl2.x)*.34,.62,1.3);
         vec3 X=dFdx(vW),Y=dFdy(vW),mA=avg(tA),mB=avg(tB),mR=avg(tR),n1=vec3(0.,0.,1.),n2=n1,n3=n1,n4=n1,r1=vec3(0.),r2=r1,r3=r1,A=vec3(0.),B=A,C=A;
         float edge=1.-wn.y+(mid-1.)*.20;bool hasR=edge>${(T.rockAt[0] - .09).toFixed(2)},hasG=edge<${(T.rockAt[1] + .09).toFixed(2)};
         float kB=clamp(smoothstep(.98,1.14,mac*.45+mid*.55)${T.salt ? '*.35' : LK === 'california' ? '*.35' : '*.65'}+smoothstep(4.5,.0,vR+(mid-1.)*7.),0.,1.);
@@ -157,8 +164,8 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
         gRock=hasR?(hasG?smoothstep(${T.rockAt[0].toFixed(2)},${T.rockAt[1].toFixed(2)},edge+clamp((rl-1.)*.10,-.09,.09)):1.):0.;
         vec3 g=mix(A,B,kB);${T.snow ? `float sn=smoothstep(${T.snow}.,${T.snow + 130}.,vW.y+(mid-1.)*90.)*smoothstep(.50,.78,wn.y+(rl-1.)*.25);` : ''}
         vec3 gn=mix(mix(n1,n2,.3*far),mix(n3,n4,.3*far),kB),rn=r1*(1.-far*.7)+r2*(1.1-vfar*.6)+r3*(.9+vfar*.5);
-        gN=normalize(wn+mix(vec3(gn.x,0.,gn.y)*1.1*(1.-far*.7),rn*1.15,gRock));
-        diffuseColor.rgb*=${T.snow ? 'mix(mix(g,C,gRock),vec3(.78,.82,.88),sn)' : 'mix(g,C,gRock)'}*(1.-.18*vS);`);
+        gN=normalize(wn+vec3(rel.x,0.,rel.y)*.42*smoothstep(8.,70.,L)*smoothstep(0.,9.,vR)+mix(vec3(gn.x,0.,gn.y)*1.1*(1.-far*.7),rn*1.15,gRock));
+        diffuseColor.rgb*=${T.snow ? 'mix(mix(g,C,gRock),vec3(.78,.82,.88),sn)' : 'mix(g,C,gRock)'}*(1.-.18*vS)*mix(1.,cav,smoothstep(2.,14.,vR)${T.salt ? '*.2' : ''});`);
       rep(s, 'fragmentShader', '#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gN,0.)).xyz);');
       if (T.salt) rep(s, 'fragmentShader', '#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.28,roughness,smoothstep(.55,1.3,vW.y));');
     });
@@ -310,7 +317,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
   const ok = (x, z, gap) => { const d = roadDist(x, z); if (d < track.limL + gap && d < 200) return false; const y = ground(x, z); return y > (T.sea ?? -99) + (T.flat ? .35 : 1.6); };
   const slopeAt = (x, z) => Math.hypot(ground(x + 3, z) - ground(x - 3, z), ground(x, z + 3) - ground(x, z - 3)) / 6, pt = {};
   for (const [name, cnt] of T.trees || []) {
-    const N = cnt * (name === 'bush' ? Q.grass * .8 + .2 : 1) | 0, big = !['bush', 'rocks', 'cactus'].includes(name);
+    const N = cnt * (name === 'bush' ? Q.grass * .8 + .2 : T.speed || name === 'rocks' ? 1 : Q.lite ? 1.1 : { uk: 2.2, california: 1.7, saputara: 1.7, dolomiti: 1.5 }[LK] || 1) | 0, big = !['bush', 'rocks', 'cactus'].includes(name);
     for (let i = 0, k = 0; k < N && i < N * 6; i++) {
       let x, z; const close = R() < (big ? .5 : .8);
       if (close) { const s = R() * length, side = R() < .5 ? 1 : -1, l = (side > 0 ? track.limL : track.limR) + (big ? 3.5 : 1.4) + R() ** 2 * (big ? 130 : 70); track.point(s, side * l, pt); x = pt.x; z = pt.z; } else { x = (R() * 2 - 1) * (HALF - 20); z = (R() * 2 - 1) * (HALF - 20); }
@@ -319,6 +326,11 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
       const sc = big ? .65 + R() * .7 : name === 'rocks' ? .3 + R() ** 3 * 2.6 : .5 + R() * .9; if (big) opt[k + name] = [x, z, sc]; put(vname(name), x, ground(x, z) - (name === 'rocks' ? sc * .25 : .1), z, R() * 6.28, sc, .78 + R() * .42, sc * (.88 + R() * .28), big ? [(R() - .5) * .07, (R() - .5) * .07] : null);
     }
   }
+  if (!T.city && !T.salt) { // scrub: thousands of low bushes spread over the hills, thick in the hollows and thin on the ridges
+    const M = { california: 12000, uk: 8000, arizona: 9000, saputara: 17000, dolomiti: 8000 }[LK] * (Q.lite ? .35 : Math.min(1, Q.grass)) | 0; await species('scrub', ['shrub0', 'shrub1', 'shrub2', 'shrub3'], 1.0, { tint: { california: '#b9ad62', uk: '#9fb05a', arizona: '#c9c08a', saputara: '#8fc048', dolomiti: '#a8bd6a' }[LK], only: 1, d1: Q.lite ? 420 : 950 * Q.dist, bg: '#4a5030' });
+    for (let i = 0, k = 0; k < M && i < M * 5; i++) { let x, z; if (R() < .6) { const s = R() * length, side = R() < .5 ? 1 : -1; track.point(s, side * (track.limL + 9 + R() ** 1.5 * 190), pt); x = pt.x; z = pt.z; } else { x = (R() * 2 - 1) * (HALF - 20); z = (R() * 2 - 1) * (HALF - 20); }
+      if (!ok(x, z, 6) || slopeAt(x, z) > 1.7) continue; const low = (ground(x + 14, z) + ground(x - 14, z) + ground(x, z + 14) + ground(x, z - 14)) / 4 - ground(x, z); if (fbm(x * .014 + 3, z * .014, 3) + low * .07 < .34 + R() * .16) continue; k++;
+      const sc = (.8 + R() ** 2 * 2.2) * { uk: .8, arizona: .62, dolomiti: .8 }[LK] || .8 + R() ** 2 * 2.2; put(vname('scrub'), x, ground(x, z) - .12, z, R() * 6.28, sc, .62 + R() * .5, sc * (.75 + R() * .5)); } }
   if (!T.city) { // verge grass
     if (0) { const g = new Cards(); for (const a of [0, 1.05, 2.1]) { const d = v(Math.cos(a), 0, Math.sin(a)).multiplyScalar(.48); g.quad(v(0, .62, 0).sub(d), v(0, .62, 0).add(d), d.clone().setY(-.05), d.clone().negate().setY(-.05), () => v(0, 1, 0), q => q.y > .2 ? 1.1 : .55); }
     kinds.tuft = { near: [[g.geo(), leafMat(leafTex('grass', T.tuft), { alphaTest: .35 })]], d1: Q.grassD, cast: false, warm: 1 }; }
@@ -339,7 +351,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
     for (const [g, cx, cz, w, h] of patches) { const A = g.attributes.aS; let k = 0; for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) A.array[k++] = sh[(cz + j) * GN + cx + i]; A.needsUpdate = true; } }
   if (!T.city) { // the light map: sunlit and shaded land, tree shadows, open sky
     const alb = new THREE.Color(T.grass[0]).lerp(new THREE.Color(T.dirt), .4), b = new THREE.Color(tod.sunColor).multiply(alb).multiplyScalar(tod.sunI * Math.sin(el) * (night ? .5 : .75)); { const top = Math.max(b.r, b.g, b.b), cap = 1.1; if (top > cap) b.multiplyScalar(cap / top); }
-    bakeLight({ half: HALF, ground, trees: Object.values(opt), sun, near: light.castShadow ? Q.shadowR : 1, bounceColor: new V3(b.r, b.g, b.b), size: Q.lite ? 768 : 1024 }); }
+    bakeLight({ half: HALF, ground, trees: Object.values(opt), sun, near: light.castShadow ? Q.shadowR : 1, bounceColor: new V3(b.r, b.g, b.b), cloud: night ? 0 : todId === 'day' ? .62 : .38, size: Q.lite ? 768 : 1024 }); }
   const rockM = gR && std({ map: gR.map, normalMap: gR.normal, roughness: .95 });
   if (rockM) { const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = v(p.getX(i), p.getY(i), p.getZ(i)), k = .62 + .75 * fbm(a.x * 1.4 + 5 + a.y, a.z * 1.4 + 9 - a.y * .7, 4); p.setXYZ(i, a.x * k * 1.2, a.y * k * .85, a.z * k); } g.computeVertexNormals();  const lo = new THREE.IcosahedronGeometry(1, 1), lp = lo.attributes.position; for (let i = 0; i < lp.count; i++) { const a = v(lp.getX(i), lp.getY(i), lp.getZ(i)), k = .7 + .6 * noise(a.x * 1.7 + 4, a.z * 1.7 + a.y + 6); lp.setXYZ(i, a.x * k, a.y * k * .8, a.z * k * 1.2); } lo.computeVertexNormals();  }
   if (want.has('cactus')) { const cc2 = canvas(256), cx2 = cc2.getContext('2d'); for (let i = 0; i < 16; i++) { const gr = cx2.createLinearGradient(i * 16, 0, i * 16 + 16, 0); gr.addColorStop(0, '#1c2414'); gr.addColorStop(.5, '#6d7a4c'); gr.addColorStop(1, '#1c2414'); cx2.fillStyle = gr; cx2.fillRect(i * 16, 0, 16, 256); cx2.fillStyle = '#cdbf92'; for (let j = 0; j < 22; j++) cx2.fillRect(i * 16 + 6, j * 12 + (i % 2) * 5, 4, 3); } const m = std({ map: ctex(cc2), roughness: .9 }), c = (x0, y0, x1, y1, r) => limb(v(x0, y0, 0), v(x1, y1, 0), r, r * .92, 12), cap = (x, y, r) => new THREE.SphereGeometry(r * .92, 12, 8).translate(x, y, 0), arm = (s, y, h) => [c(0, y, s * .75, y + .12, .15), cap(s * .75, y + .12, .17), c(s * .75, y + .1, s * .78, y + h, .16), cap(s * .78, y + h, .16)]; kinds.cactus = { near: [[mergeGeometries([c(0, -.3, 0, 4.6, .25), cap(0, 4.6, .25), ...arm(1, 1.9, 1.6), ...arm(-1, 2.5, 1.1)].map(g => g.toNonIndexed())), m]], d1: 600 }; }
@@ -476,6 +488,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
   }
 
   /* ---------- per-frame ---------- */
+  const air = makeAir(scene, LK, { night, lite: !!Q.lite });
   let lodT = 0; const off = new V3(), tgt = new V3();
   return { mirror, scene, track, sky, sun: light, tod, night, ground, T, env: { grip: wet ? 1 - wet * .16 : 1 },
     update(t, dt, cam, focus, fwd) { this.aim(cam, focus, fwd); this.detail(t, dt, [cam]); },
@@ -486,7 +499,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
       light.target.position.copy(tgt); light.position.copy(tgt).addScaledVector(sky.sun, 330);
       if (cam.seen) camU.value.copy(cam.seen);
     },
-    detail(t, dt, cams) { // cams: everyone looking at the world, so several players share one set of nearby plants
+    detail(t, dt, cams) { moveClouds(t); air.update(t); // cams: everyone looking at the world, so several players share one set of nearby plants
       updates.forEach(f => f(t)); sky.time(t); lodT -= dt; if (lodT > 0) return; lodT = .1; camU.value.copy(cams[0].position); const E = cams.map(c => { const d = c.getWorldDirection(new V3()); if (cams.length > 1) (c.seen ||= new V3()).copy(c.position); return { x: c.position.x, z: c.position.z, dx: d.x, dz: d.z }; }), rear = this.rear;
       const sees = (i, D) => { for (const e of E) { const dx = i[0] - e.x, dz = i[2] - e.z, q = dx * dx + dz * dz; if (q < D * D && !(dx * e.dx + dz * e.dz < -12 && (!rear || q > rear * rear))) return true; } return false; }, far = (x, z) => { let m = 1e9; for (const e of E) m = Math.min(m, Math.hypot(x - e.x, z - e.z)); return m; };
       for (const K of dyn) { let n = 0; const cap = K.m[0].instanceMatrix.count; for (const b of K.bins) { if (far(b.x, b.z) > K.D + b.r) continue; for (const i of b.items) { if (n >= cap || !sees(i, K.D)) continue;

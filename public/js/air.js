@@ -1,0 +1,22 @@
+// Things that move in the air: leaves or dust carried past by the wind, and birds circling over the land.
+import * as THREE from 'three';
+const KIND = { uk: [['#8a9a3c', '#b58a2e', '#5f7a2a'], 70, .05], dolomiti: [['#8d9a45', '#c8a33c', '#6e8236'], 70, .045], saputara: [['#6f9a35', '#a9a23a', '#4f7a28'], 90, .055], california: [['#d9c48a', '#a9985a', '#c9b070'], 60, .035], arizona: [['#d08a58', '#b87444', '#e0b088'], 80, .022], kutch: [['#f0e6d4', '#e0d0b4', '#d8c8a8'], 70, .02], newyork: [['#8a7a3a', '#b5652e', '#c9c4b8'], 46, .05] };
+export function makeAir(scene, id, { night, lite, seed = Math.random }) {
+  const [cols, n0, size] = KIND[id] || KIND.uk, n = lite ? n0 >> 1 : n0, U = { t: { value: 0 }, eye: { value: new THREE.Vector3() }, fl: { value: 0 }, lit: { value: night ? .10 : 1 } }, c = new THREE.Color();
+  const follow = (r, sc, cam, geo, mat) => { U.eye.value.setFromMatrixPosition(cam.matrixWorld); U.fl.value = U.eye.value.y - 1.7; mat.uniformsNeedUpdate = true; };   // every view has its own air around it
+  { // leaves: the box of air they live in travels with the viewer and wraps round
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -.1, -.2, .12, -.55, 1, 0, 0, -.2, .12, .55], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const s = new Float32Array(n * 4), k = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { for (let j = 0; j < 4; j++) s[i * 4 + j] = Math.random(); c.set(cols[i % 3]).multiplyScalar(.7 + Math.random() * .5); k.set([c.r, c.g, c.b], i * 3); } g.setAttribute('s', new THREE.InstancedBufferAttribute(s, 4)); g.setAttribute('k', new THREE.InstancedBufferAttribute(k, 3)); g.instanceCount = n;
+    const m = new THREE.ShaderMaterial({ side: 2, transparent: true, depthWrite: false, uniforms: U, vertexShader: `attribute vec4 s;attribute vec3 k;uniform float t,fl;uniform vec3 eye;varying vec4 c;
+      void main(){vec3 B=vec3(56.,7.5,56.);float g=.6+.5*sin(t*.31)+.3*sin(t*.83+1.);vec3 w=vec3(t*2.6+g*1.6,-t*(.25+s.w*.35),t*1.4+sin(t*.4)*2.);w.xz+=vec2(sin(t*1.3+s.x*30.),cos(t*1.1+s.z*30.))*.8;w.y+=sin(t*1.7+s.w*40.)*.35;
+      vec3 p=mod(s.xyz*B+w-vec3(eye.x,0.,eye.z),B);p.xz-=B.xz*.5;vec3 q=vec3(p.x+eye.x,fl+p.y,p.z+eye.z);float a=t*(1.5+s.w*4.)+s.x*30.,b=t*(1.+s.y*3.)+s.z*30.;vec3 v=position*${size.toFixed(3)}*(.6+s.w);v.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*v.xz;v.yz=mat2(cos(b),sin(b),-sin(b),cos(b))*v.yz;
+      float d=length(p.xz);c=vec4(k*(.55+.6*abs(sin(a+b))),smoothstep(1.,3.,d)*smoothstep(27.,18.,d)*smoothstep(0.,.5,p.y)*smoothstep(7.5,6.,p.y));gl_Position=projectionMatrix*viewMatrix*vec4(q+v,1.);}`, fragmentShader: 'varying vec4 c;uniform float lit;void main(){if(c.a<.02)discard;gl_FragColor=vec4(c.rgb*lit,c.a);}' });
+    const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 4; o.layers.set(1); o.onBeforeRender = follow; scene.add(o); }
+  if (!night) { // birds: two wings that beat, with glides in between
+    const N = lite ? 12 : 26, g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, .30, 0, 0, -.35, .55, 0, -.02, 1.15, 0, -.22, 0, 0, .30, 0, 0, -.35, -.55, 0, -.02, -1.15, 0, -.22], 3)); g.setIndex([0, 1, 2, 2, 1, 3, 4, 6, 5, 6, 7, 5]); const s = new Float32Array(N * 4); for (let i = 0; i < N * 4; i++) s[i] = Math.random(); g.setAttribute('s', new THREE.InstancedBufferAttribute(s, 4)); g.instanceCount = N;
+    const m = new THREE.ShaderMaterial({ side: 2, uniforms: U, vertexShader: `attribute vec4 s;uniform float t,fl;uniform vec3 eye;varying float d;void main(){float f=floor(s.x*3.),r=34.+f*26.+s.y*16.,w=(.10+.04*f)*(f==1.?-1.:1.),a=t*w+s.z*2.2+f*2.1;vec2 c=floor(eye.xz/420.+.5)*420.+vec2(cos(f*2.4+1.),sin(f*2.4+1.))*120.;
+      vec3 o=vec3(c.x+cos(a)*r,fl+30.+f*16.+s.w*9.+sin(t*.5+s.x*20.)*2.,c.y+sin(a)*r);vec2 h=vec2(-sin(a),cos(a))*sign(w);float b=smoothstep(-.2,.5,sin(t*.7+s.w*30.)),e=sin(t*(8.+s.y*3.)+s.z*30.)*b*.75+.16;vec3 p=position*(.55+s.w*.4);float x=abs(p.x);p.y=x*e;p.x*=1.-.25*abs(e);
+      vec3 q=o+vec3(h.y*p.x+h.x*p.z,p.y,-h.x*p.x+h.y*p.z);vec4 v=viewMatrix*vec4(q,1.);d=-v.z;gl_Position=projectionMatrix*v;}`, fragmentShader: 'varying float d;void main(){gl_FragColor=vec4(mix(vec3(.02,.022,.028),vec3(.30,.36,.44),clamp(d/420.,0.,1.)),1.);}' });
+    const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.layers.set(1); o.onBeforeRender = follow; scene.add(o); }
+  return { update(t) { U.t.value = t % 4000; } };
+}

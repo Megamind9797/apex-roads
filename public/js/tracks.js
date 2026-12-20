@@ -1,6 +1,6 @@
 // Route definitions. Loops are drawn as r(angle) with harmonics, so they never cross themselves.
 const DAY = { zenith: '#2463b4', horizon: '#b4d0e6', sunColor: '#ffedcf', sunI: 5.6, el: 46, haze: '#9cc0e4', sunHaze: '#3a3020', dens: .00027, clouds: .42, exposure: .86, env: .95 };
-const GOLD = { zenith: '#3f7dbd', horizon: '#dcd3c0', sunColor: '#ffc081', sunI: 7.4, el: 17, haze: '#b3adb6', sunHaze: '#8a5228', dens: .00034, clouds: .40, exposure: .90, env: 1.15, warm: 1 };
+const GOLD = { zenith: '#3f7dbd', horizon: '#dcd3c0', sunColor: '#ffc081', sunI: 7.4, el: 17, haze: '#b3adb6', sunHaze: '#8a5228', dens: .00034, clouds: .40, exposure: .92, env: 1.5, warm: 1 };
 const NIGHT = { zenith: '#040915', horizon: '#131d31', sunColor: '#8fa9dc', sunI: .95, el: 38, haze: '#0c1422', sunHaze: '#0a1020', dens: .0007, clouds: .3, stars: 1, exposure: 1.35, night: 1 };
 export const TOD = { golden: ['Golden hour', GOLD], day: ['Midday', DAY], night: ['Night', NIGHT] };
 
