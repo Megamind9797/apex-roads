@@ -419,7 +419,7 @@ function sight(t, dt) { // where this player looks from
   C.sp = sp; G.hitV = damp(G.hitV || 0, 0, 6, dt);
 }
 function finish() { // speed blur, sun rays and the darkening after a hit
-  const sp = C.sp, m = opt.cam, t = G.t || 0; if (finalPass) { finalPass.uniforms.blur.value = clamp((sp - 12) / 75, 0, 1) * (m === 2 ? .05 : m >= 2 ? .12 : .16); finalPass.uniforms.time.value = t % 7; sunOnScreen(finalPass.uniforms); finalPass.uniforms.hit.value = G.hitV || 0; }
+  const sp = C.sp, m = opt.cam, t = G.t || 0; if (finalPass) { finalPass.uniforms.blur.value = clamp((sp - 12) / 75, 0, 1) * (m === 2 ? .025 : m >= 2 ? .05 : .065); finalPass.uniforms.time.value = t % 7; sunOnScreen(finalPass.uniforms); finalPass.uniforms.hit.value = G.hitV || 0; }
 }
 
 /* ---------- HUD ---------- */
@@ -536,7 +536,7 @@ function rate(raw) { if (raw > 3 && raw < 40) { gaps.push(raw); if (gaps.length 
 function setRung(i) { rung = clamp(i, 0, LADDER.length - 1); const [p, ao] = LADDER[rung]; if (aoPass) aoPass.enabled = !!ao; if (p !== pxScale) { pxScale = p; resize(); } }
 function govern(raw, dt) {
   if (raw > 200 || document.hidden) return; rate(raw); avg = mix(avg, raw, .05); if (G.t < 1.5 || QUERY.has('fixed')) return; settle -= dt; if (settle > 0) return;
-  const goal = 1000 / Math.min(hz, 120), low = PL.length ? 5 : WEAK ? 4 : 3;   // never softer than this: sharpness matters more than the last few frames
+  const goal = 1000 / Math.min(hz, WEAK || PL.length ? 120 : 60), low = PL.length ? 5 : WEAK ? 4 : 2;   // one player on a real graphics card keeps the shading and most of the sharpness, and only gives any up below about 50 frames a second
   if (tryAt) { const t = tryAt; tryAt = null; if (!WEAK && avg > t.avg * .97 && t.from < rung) { setRung(t.from); ceiling = G.t + 30; settle = 25; return; } }   // a softer picture did not help, so give the sharpness back
   if (avg > goal * 1.16 && rung < low) { tryAt = { from: rung, avg }; ceiling = G.t + 25; setRung(rung + (avg > goal * 1.6 ? 2 : 1)); settle = 1.1; calm = 0; }
   else if (avg < goal * 1.05 && rung > 0) { if ((calm += dt) > 5 && G.t > ceiling) { setRung(rung - 1); settle = 2; calm = 0; } } else calm = 0;
