@@ -74,7 +74,8 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
    <label for="tod">Time</label><select id="tod"></select>
    <label for="trans">Gearbox</label><select id="trans"><option value="auto">Automatic</option><option value="seq">Paddle shift</option><option value="manual">Manual with clutch</option></select>
    <label for="traf">Traffic</label><select id="traf"><option value="0">None</option><option value="8">Light</option><option value="16">Normal</option><option value="26">Busy</option></select>
-   <label for="qual">Graphics</label><select id="qual"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
+   <label for="qual">Graphics</label><select id="qual"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select>
+   <label for="mir">Mirror</label><select id="mir"><option value="1">On</option><option value="0">Off</option></select></div>
 <div id="tracks"></div><button id="go" class="big">DRIVE</button></div>
 </div>
 <div id="load" hidden><h1 class="big" id="lt"></h1><p id="lp"></p><div id="bar"><i></i></div></div>
@@ -85,7 +86,7 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
  <div id="msg" class="big"></div><div id="count" class="big"></div><div id="ctl"></div>
 </div>
 <div id="views" hidden></div><div id="fps" hidden></div>
-<div id="over" hidden><div class="pan"><h1 class="big" id="ot"></h1><div id="ob"></div><button id="resume">Resume</button><button id="restart">Restart</button><button id="quit">Change car or route</button></div></div>
+<div id="over" hidden><div class="pan"><h1 class="big" id="ot"></h1><div id="ob"></div><button id="resume">Resume</button><button id="restart">Restart</button><button id="mirb">Back mirror: on</button><button id="quit">Change car or route</button></div></div>
 <div id="err" hidden></div>
 <script type="module" src="/js/main.js"></script>
 </body></html>

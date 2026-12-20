@@ -42,3 +42,5 @@ It needs a host that runs Node.js with WebSockets; a static file host will not l
 Scanned ground, rocks, plants and skies: [Poly Haven](https://polyhaven.com) (CC0). Engine: [three.js](https://threejs.org).
 
 Car brand names belong to their owners. This is a personal project with no link to them; publishing it with real brand names may need permission.
+
+Back mirror: turn it on or off from the menu, the pause screen, the phone's Mirror button or the M key.

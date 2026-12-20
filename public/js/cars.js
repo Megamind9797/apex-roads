@@ -1,6 +1,7 @@
 // Car catalogue and body builder. Each body is lofted from a few proportions, then lights, glass,
 // panel gaps and grilles are drawn to canvas textures and projected onto it.
 // To use a real 3D model instead, put <id>.glb in public/models (see README).
+import { Driver } from './driver.js';
 import * as THREE from 'three';
 import { mergeCar, tinted, noMirror } from './fast.js';
 import { wheelGeo, tyreMat, discMat } from './wheels.js';
@@ -309,12 +310,9 @@ function furnish(c, P, off, G) {
   for (const x of [ex, -ex]) seat(x, ez, ey, .44);
   const back = ez + .92; if (s.four) for (const x of [ex, -ex]) seat(x, back, P(back).top - .24, .46);
   const dz = Math.max(.34, ez - zb - .72), dw = A.bw * 2 - .2; put(new THREE.CylinderGeometry(.12, .12, dw, 14).rotateZ(Math.PI / 2).scale(1, .5, dz / .24), '#17181b', 0, ty - .06, zb + dz / 2); put(new THREE.BoxGeometry(dw, .3, dz * .7), '#141518', 0, ty - .22, zb + dz * .4); put(new THREE.BoxGeometry(.22, .2, .9), '#17181b', 0, ty - .42, ez - .1);
-  const wy = Math.min(ey - .275, ty - .035), wz = ez - .47; put(new THREE.TorusGeometry(.178, .017, 8, 30), '#0c0d0e', ex, wy, wz, .40); put(new THREE.BoxGeometry(.33, .045, .015), '#15171a', ex, wy, wz, .40); put(new THREE.CylinderGeometry(.05, .05, .03, 14).rotateX(Math.PI / 2), '#15171a', ex, wy, wz, .40);
-  put(new THREE.CapsuleGeometry(.105, .13, 4, 10).rotateZ(Math.PI / 2).scale(1, .9, .8), '#20242b', ex, ey - .235, ez + .10); put(new THREE.CapsuleGeometry(.135, .28, 4, 12).scale(1.12, 1, .78), '#20242b', ex, ey - .42, ez + .08, -.18); put(new THREE.CylinderGeometry(.05, .06, .10, 10), '#b98a6a', ex, ey - .11, ez + .07); // torso and neck
-  put(new THREE.SphereGeometry(.118, 22, 16).scale(.92, 1.08, 1.06), '#e6e8ea', ex, ey + .015, ez + .05); put(new THREE.SphereGeometry(.121, 18, 10, Math.PI * 1.12, Math.PI * .76, Math.PI * .36, Math.PI * .26).rotateY(Math.PI).scale(.92, 1.08, 1.07), '#08090b', ex, ey + .015, ez + .05);   // helmet
-  const limb = (a, b, r0, r1, col) => { const d = new THREE.Vector3().subVectors(b, a), g = new THREE.CapsuleGeometry((r0 + r1) / 2, d.length(), 3, 8); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); list.push([g, col]); };
-  for (const q of [1, -1]) { const sh = new THREE.Vector3(ex + q * .19, ey - .24, off - ez - .08), el = new THREE.Vector3(ex + q * .25, ey - .47, off - ez + .15), ha = new THREE.Vector3(ex + q * .172, wy + .03, off - wz - .01); limb(sh, el, .05, .045, '#20242b'); limb(el, ha, .042, .034, '#20242b'); const g = new THREE.SphereGeometry(.043, 10, 8); g.translate(ha.x, ha.y, ha.z); list.push([g, '#0d0e10']); }
+  const wy = Math.min(ey - .275, ty - .035), wz = ez - .47; 
   const o = noMirror(new THREE.Mesh(tinted(list), seats())); o.userData.cabin = 1; o.receiveShadow = false; o.renderOrder = -1; G.add(o); G.userData.inside = { seats: o, out: [o] };
+  const d = G.userData.driver = new Driver({ ex, ey, ez: off - ez, wy, wz: off - wz, accent: c.look.suit || '#c8102e' }); G.add(d.root);
 }
 const seats = () => M.seats ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, envMapIntensity: .75, side: THREE.DoubleSide });
 

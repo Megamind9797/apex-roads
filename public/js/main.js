@@ -73,7 +73,7 @@ function setupPost(scene) {
     const gm = g.gtaoMaterial; gm.fragmentShader = gm.fragmentShader.replace('vec3 viewNormal = getViewNormal(vUv);', 'if(viewPos.z<-90.){discard;}vec3 viewNormal = getViewNormal(vUv);').replace('ao = pow(ao, scale);', 'ao = mix(pow(ao, scale), 1., smoothstep(35.,90.,-viewPos.z));'); }
   if (!Q.lite) { const b = new UnrealBloomPass(new THREE.Vector2(256, 256), .24, .62, 1.15), f = b.materialHighPassFilter; f.fragmentShader = f.fragmentShader.replace(/vec4 texel = (.*?);/, 'vec4 texel = $1; texel.rgb *= min( 1., 7. / max( .001, max( texel.r, max( texel.g, texel.b ) ) ) );'); composer.addPass(b); composer.glow = b; } composer.addPass(new OutputPass()); composer.addPass(finalPass = new ShaderPass(FINAL)); resize();
 }
-function resize() { let w = innerWidth, h = innerHeight; const r = Math.min(devicePixelRatio, Q.px) * pxScale; renderer.setPixelRatio(r); renderer.setSize(w, h, false); if (PL.length) { arrange(); w = PL[0].w; h = PL[0].hh; } composer?.setPixelRatio(r); composer?.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { let w = innerWidth, h = innerHeight; const r = Math.min(devicePixelRatio, Q.px) * pxScale; renderer.setPixelRatio(r); renderer.setSize(w, h, false); if (PL.length) { arrange(); w = PL[0].w; h = PL[0].hh; } composer?.setPixelRatio(r); composer?.setSize(w, h); camera.aspect = w / h; camera.near = opt.cam === 2 ? .16 : .25; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 
 /* ---------- phone link ---------- */
@@ -151,7 +151,7 @@ function button(k) {
   if (G.state !== 'drive') return;
   if (k === 'pause') return ended() ? quit() : pause(!(G.paused || G.away));
   if (G.paused || G.away) return;
-  if (k === 'mirror' && PL.length) return; if (k === 'up') shiftFx(G.v.shift(1)); if (k === 'down') shiftFx(G.v.shift(-1)); if (k === 'camera') { opt.cam = (opt.cam + 1) % 5; G.camInit = false; save(); say(['Chase view', 'Far view', 'Driver view', 'Bonnet view', 'Bumper view'][opt.cam], 1000); } if (k === 'mirror') { opt.mir = opt.mir === 0 ? 1 : 0; save(); } if (k === 'reset') { respawn(); repair(); } if (k === 'lights') G.lights = !G.lights; if (k === 'fps') { opt.fps = !opt.fps; save(); }
+  if (k === 'up') shiftFx(G.v.shift(1)); if (k === 'down') shiftFx(G.v.shift(-1)); if (k === 'camera') { opt.cam = (opt.cam + 1) % 5; G.camInit = false; save(); say(['Chase view', 'Far view', 'Driver view', 'Bonnet view', 'Bumper view'][opt.cam], 1000); } if (k === 'mirror') { opt.mir = opt.mir === 0 ? 1 : 0; save(); mirrorUI(); say(opt.mir ? (PL.length && opt.cam !== 2 ? 'Mirror on, seen in driver view' : 'Back mirror on') : 'Back mirror off', 1100); push(true); } if (k === 'reset') { respawn(); repair(); } if (k === 'lights') G.lights = !G.lights; if (k === 'fps') { opt.fps = !opt.fps; save(); }
   if (k === 'horn') snd.horn(true); if (k === 'hornOff') snd.horn(false); if (k === 'start' && G.v.ignition()) snd.starter();
 }
 
@@ -169,7 +169,7 @@ function buildMenu() {
   show = { s, sky, car: null, yaw: 0, drag: 0 };
   $('#tod').innerHTML = Object.entries(TOD).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join('');
   $('#tracks').innerHTML = TRACKS.map(t => `<button class="tc" data-id="${t.id}" style="background-image:url(/img/${t.id}.jpg)"><div><b>${t.name}</b><span>${t.place}</span></div></button>`).join(''); $('#tracks').querySelectorAll('button').forEach(b => b.onclick = () => pickTrack(b.dataset.id));
-  for (const k of ['mode', 'tod', 'trans', 'traf', 'qual']) { const el = $('#' + k); el.value = opt[k]; if (el.selectedIndex < 0) { el.selectedIndex = 0; opt[k] = el.value; } el.onchange = () => { opt[k] = k === 'traf' ? +el.value : el.value; quality(); save(); if (k === 'qual') setupPost(show.s); el.blur(); push(true); tellRoom(); }; }
+  for (const k of ['mode', 'tod', 'trans', 'traf', 'qual', 'mir']) { const el = $('#' + k); el.value = opt[k] ?? 1; if (el.selectedIndex < 0) { el.selectedIndex = 0; opt[k] = el.value; } el.onchange = () => { opt[k] = k === 'traf' || k === 'mir' ? +el.value : el.value; if (k === 'mir') mirrorUI(); quality(); save(); if (k === 'qual') setupPost(show.s); el.blur(); push(true); tellRoom(); }; }
   $('#prev').onclick = () => button('carPrev'); $('#next').onclick = () => button('carNext'); $('#go').onclick = () => button('go');
   $('#c').onpointerdown = () => show.hold = true; addEventListener('pointerup', () => show.hold = false); addEventListener('pointermove', e => { if (show.hold && G.state === 'menu') { show.yaw += e.movementX * .008; } });
 }
@@ -213,7 +213,7 @@ const W_len = () => G.W.track.length;
 function respawn(s = G.loc?.s ?? 0) { const p = G.W.track.point(s, -G.lane, {}); G.v.reset(p.x, p.z, p.yaw); G.loc = G.W.track.locate(p.x, p.z); G.camInit = false; G.combo = null; if ((G.race && G.count > 0) || (me?.i % 2 && G.state === 'loading')) { const q = G.W.track.point(s, G.race && me?.i % 2 ? -G.lane : G.lane); Object.assign(G.v, { x: q.x, z: q.z }); } }
 const quit = () => { each(() => snd.mute(true)); if (G.mp) net.send({ t: 'back' }); setTimeout(() => location.href = location.pathname, G.mp ? 120 : 0); };
 function pause(p) { if (G.mp) { G.away = p; if (!p && G.over) return; } else G.paused = p; each(() => { snd.mute(p && !G.mp); snd.horn(false); }); const over = ended(); $('#over').hidden = !p; if (p) { $('#ot').textContent = over ? G.overTitle : G.mp ? 'Menu' : 'Paused'; $('#resume').hidden = over; $('#restart').hidden = !!G.mp; $('#quit').textContent = G.mp ? 'Back to room' : 'Change car or route'; if (!over) $('#ob').innerHTML = ''; $(over ? (G.mp ? '#quit' : '#restart') : '#resume').focus(); } last = performance.now(); push(true); }
-$('#resume').onclick = () => pause(false); $('#quit').onclick = quit; $('#restart').onclick = () => { save(); location.href = location.pathname + '?go=1'; };
+$('#mirb').onclick = () => { if (PL.length) use(PL[0]); button('mirror'); }; $('#resume').onclick = () => pause(false); $('#quit').onclick = quit; $('#restart').onclick = () => { save(); location.href = location.pathname + '?go=1'; };
 function say(m, ms = 1500) { const e = $('#msg'); e.textContent = m; e.classList.add('on'); clearTimeout(e.off); e.off = setTimeout(() => e.classList.remove('on'), ms); }
 
 /* ---------- several players on one screen ---------- */
@@ -412,6 +412,7 @@ function pose(t, dt) {
   ud.body ||= (() => { const b = new THREE.Group(), keep = [...wheelSet, ud.contact, G.beam?.target, G.kit.red, G.kit.pool]; [...car.children].forEach(o => { if (!keep.includes(o) && !o.isLight) b.add(o); }); car.add(b); if (G.cabin) b.add(G.cabin); G.mir?.attach(b); return b; })();
   ud.body.rotation.set(C.pit, 0, C.rol); ud.body.position.y = C.hv - Math.abs(C.pit) * .1;
   G.heat = clamp((G.heat || 0) + (v.brakeOn * Math.max(0, v.vx) * .011 - (G.heat || 0) * (.16 + Math.max(0, v.vx) * .006)) * dt, 0, 1); if (ud.disc) { ud.disc.emissive.setRGB(1, .12, .015); ud.disc.emissiveIntensity = G.heat ** 2 * 2.6; }
+  ud.driver?.update(v, G.inp?.steer ?? 0, dt, opt.trans === 'manual', G.hitV || 0);
   ud.wheels.forEach(w => { w.spin.rotation.x = G.rot; if (w.front) w.hub.rotation.y = v.steer * 1.0; });
   ud.tail.emissiveIntensity = damp(ud.tail.emissiveIntensity, (G.lights ? 1.3 : .25) + (v.brakeOn > .05 && v.vx > -.5 ? 3.5 : 0), 25, dt); ud.head.emissiveIntensity = G.lights ? 4 : .9; if (G.beam) G.beam.intensity = G.lights ? 1500 : 0; G.kit.update(camera, G.lights && G.W.night, G.W.night && v.brakeOn > .05 && v.vx > -.5);
 }
@@ -420,9 +421,9 @@ function sight(t, dt) { // where this player looks from
   const sp = Math.max(0, v.vx), sn = Math.min(1, sp / 80), vy = v.vx > 4 ? v.yaw + Math.atan2(v.vy, v.vx) * .55 : v.yaw; let d = vy - C.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); C.yaw += d * (1 - Math.exp(-dt * (5 + sp * .06)));
   G.kick = damp(G.kick || 0, 0, 9, dt); G.shake = damp(G.shake || 0, 0, 4.5, dt); const S = (G.shake || 0) * .20 + rough * sn * .045 + Math.max(0, sn - .4) * .012, ct = t * 38; C.push = damp(C.push, 0, 5, dt); let rq = 0; const R = () => (Math.sin(ct * (1 + rq * .37) + rq * 2.1) * .6 + Math.sin(ct * 2.3 + (rq++) * 4.7) * .4) * S, m = opt.cam;
   if (m < 2) { C.dist = damp(C.dist || 0, clamp(v.accX * .05, -.55, .5), 3, dt); const D = (m ? 7.8 : 5.5) + (c.Len - 4.5) * .7 + C.dist + sn * .35, hgt = (m ? 2.35 : 1.42) + (c.H - 1.3) * .8; const sY = Math.sin(C.yaw), cY = Math.cos(C.yaw), g = Math.max(T.at(loc.s - D * Math.cos(rel), tmp).y, y - D * .25); cp.set(px - sY * D + R(), g + hgt + R(), pz - cY * D + R()); look.set(px + sY * 5, y + .92 + (c.H - 1.3) * .5 + C.slope * 5 * .6, pz + cY * 5); G.cabin?.userData.show(false); }
-  else if (m === 2 && G.cabin) { const e = G.cabin.userData; e.show(true); e.update(v, G.inp?.steer ?? 0, $('#map'), dt, { name: G.W.T.name, lap: fmt(G.lapT || 0), best: G.best && fmt(G.best) }); car.updateMatrixWorld(); C.hx = damp(C.hx || 0, clamp(v.accY * .0035, -.035, .035), 6, dt); C.hz = damp(C.hz || 0, clamp(-v.accX * .003, -.03, .035), 6, dt); C.look = damp(C.look || 0, clamp(v.steer * .55, -.22, .22), 4, dt); cp.copy(e.eye); cp.x -= C.hx - R() * .12; cp.y += R() * .12; cp.z += C.hz; look.set(Math.sin(C.look) * 10, -.95, Math.cos(C.look) * 10).add(cp); ud.body.localToWorld(cp); ud.body.localToWorld(look); }
+  else if (m === 2 && G.cabin) { const e = G.cabin.userData; e.show(true); e.update(v, G.inp?.steer ?? 0, $('#map'), dt, { name: G.W.T.name, lap: fmt(G.lapT || 0), best: G.best && fmt(G.best) }); car.updateMatrixWorld(); C.hx = damp(C.hx || 0, clamp(v.accY * .0035, -.035, .035), 6, dt); C.hz = damp(C.hz || 0, clamp(-v.accX * .003, -.03, .035), 6, dt); C.look = damp(C.look || 0, clamp(v.steer * .55, -.22, .22), 4, dt); cp.copy(e.eye); cp.x -= C.hx - R() * .12; cp.y += R() * .12; cp.z += C.hz; look.set(Math.sin(C.look) * 10, -1.2, Math.cos(C.look) * 10).add(cp); ud.body.localToWorld(cp); ud.body.localToWorld(look); }
   else { G.cabin?.userData.show(false); const z = m === 3 ? c.wb * .30 : c.Len / 2 + .02, h = m === 3 ? c.H * .99 : .62, s2 = Math.sin(v.yaw), c2 = Math.cos(v.yaw); cp.set(px + s2 * z + R() * .5, C.y + h + C.slope * z + R() * .5, pz + c2 * z + R() * .5); look.set(px + s2 * 30, C.y + h + C.slope * 30 - (m === 3 ? 1.6 : .4) - C.pit * 18, pz + c2 * 30); }
-  G.camInit = true; camera.position.copy(cp); camera.lookAt(look); C.lean = damp(C.lean, clamp(v.accY * .0022, -.03, .03), 3, dt); camera.rotateZ(m === 2 ? -C.rol * .8 : m >= 2 ? -C.rol * .5 : C.lean - C.push * C.side * .05 * Math.cos(t * 21)); C.fov = damp(C.fov, (m ? 62 : 56) + (PL.length === 2 ? 6 : 0) + sn * (m === 2 ? 8 : 21) - (G.kick || 0) * 2 - C.push * 9, 4, dt); if (Math.abs(camera.fov - C.fov) > .01) { camera.fov = C.fov; camera.updateProjectionMatrix(); }
+  G.camInit = true; camera.position.copy(cp); camera.lookAt(look); C.lean = damp(C.lean, clamp(v.accY * .0022, -.03, .03), 3, dt); camera.rotateZ(m === 2 ? -C.rol * .8 : m >= 2 ? -C.rol * .5 : C.lean - C.push * C.side * .05 * Math.cos(t * 21)); C.fov = damp(C.fov, (m ? 62 : 56) + (PL.length === 2 ? 6 : 0) + sn * (m === 2 ? 8 : 21) - (G.kick || 0) * 2 - C.push * 9, 4, dt); if (Math.abs(camera.fov - C.fov) > .01) { camera.fov = C.fov; camera.near = opt.cam === 2 ? .16 : .25; camera.updateProjectionMatrix(); }
   if (G.shot) G.shot(camera, px, y, pz, v.yaw);
   C.sp = sp; G.hitV = damp(G.hitV || 0, 0, 6, dt);
 }
@@ -448,7 +449,7 @@ function push(force, dt = 0) {
   G.pushT = (G.pushT || 0) - dt; if (!force && G.pushT > 0) return; G.pushT = .07;
   if (G.state !== 'drive') { const l = crew(); ready().forEach(ph => { const i = l.findIndex(q => q.ph === ph), o = i < 0 ? opt : l[i].o; tell({ t: 's', menu: G.state === 'menu', trans: o.trans, car: CARS.find(c => c.id === o.car)?.name, track: trackById(opt.track).name, pl: i + 1, n: l.length, tint: TINT[Math.max(0, i)], vib: 0, note: i < 0 ? 'Online, each screen drives one car' : '' }, ph); }); return; }
   if (force && PL.length && !force.one) return each(() => push({ one: 1 })); if (force && !PL.length) ready().forEach(ph => ph !== phone && tell({ t: 's', menu: false, vib: 0, pl: 0, n: 1, note: G.mp ? 'Online, each screen drives one car' : 'The others are driving. You join the next drive.' }, ph));
-  const menuOn = G.state !== 'drive' || G.paused || G.away, v = G.v, c = CARS.find(c => c.id === opt.car), o = { t: 's', menu: G.state === 'menu', trans: opt.trans, car: c?.name, track: trackById(opt.track).name, pl: (me?.i || 0) + 1, n: PL.length || 1, tint: TINT[me?.i || 0], note: '' }; if (v) { const x = v.rpm / v.redline, rough = G.env?.rough || 0; Object.assign(o, { v: Math.round(v.kmh), r: +x.toFixed(2), g: v.gear, st: v.stalled, vib: menuOn ? 0 : +clamp((v.stalled ? 0 : v.load * (.16 + .55 * (v.ev ? Math.min(1, v.kmh / 90) : x)) + (v.ev ? 0 : .03)) + v.skid * .35 + rough * Math.min(1, v.kmh / 40) * .7 + Math.max(0, v.kmh - 150) / 900, 0, 1).toFixed(2) }); } tell(o); }
+  const menuOn = G.state !== 'drive' || G.paused || G.away, v = G.v, c = CARS.find(c => c.id === opt.car), o = { t: 's', menu: G.state === 'menu', trans: opt.trans, mir: opt.mir === 0 ? 0 : 1, car: c?.name, track: trackById(opt.track).name, pl: (me?.i || 0) + 1, n: PL.length || 1, tint: TINT[me?.i || 0], note: '' }; if (v) { const x = v.rpm / v.redline, rough = G.env?.rough || 0; Object.assign(o, { v: Math.round(v.kmh), r: +x.toFixed(2), g: v.gear, st: v.stalled, vib: menuOn ? 0 : +clamp((v.stalled ? 0 : v.load * (.16 + .55 * (v.ev ? Math.min(1, v.kmh / 90) : x)) + (v.ev ? 0 : .03)) + v.skid * .35 + rough * Math.min(1, v.kmh / 40) * .7 + Math.max(0, v.kmh - 150) / 900, 0, 1).toFixed(2) }); } tell(o); }
 
 /* ---------- laps ---------- */
 function progress(dt) {
@@ -520,9 +521,10 @@ const sv = new THREE.Vector3(); function sunOnScreen(U) { // where the sun is in
 }
 function rig(W, T, c) { // the cabin, the mirrors, and paint that reflects the surroundings
   const right = T.side === 'left', col = c.colors[opt.color] || c.colors[0]; G.mir = G.cabin = G.shine = null; if (!G.car.userData.P) return;
-  G.cabin = buildCabin(G.car, c, right, col); G.cabin.userData.night(W.night); G.mir = new Mirrors(renderer, W.scene, G.car, c, right, Q.lite ? .5 : Q.ao ? 1 : .7); G.cabin.userData.mirror(G.mir.mid.texture);
+  G.cabin = buildCabin(G.car, c, right, col); G.cabin.userData.night(W.night); G.mir = new Mirrors(renderer, W.scene, G.car, c, right, Q.lite ? .5 : Q.ao ? 1 : .7); G.cabin.userData.mirror(G.mir.mid.texture); G.cabin.userData.centre(opt.mir !== 0);
   if (Q.shine && !PL.length) G.shine = new Shine(renderer, W.scene, Q.shine);
 }
+function mirrorUI() { const on = opt.mir !== 0; $('#mir').value = on ? 1 : 0; $('#mirb').textContent = on ? 'Back mirror: on' : 'Back mirror: off'; if (PL.length) each(() => G.cabin?.userData.centre(on)); else G.cabin?.userData.centre(on); }
 const mirrorShown = () => G.mir && (opt.cam === 2 || opt.mir !== 0);
 // Extra views are shared out over the frames, one at most per frame, so none of them costs much.
 function extras() {

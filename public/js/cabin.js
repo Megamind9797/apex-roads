@@ -14,7 +14,7 @@ let leather; function grain() { // pebbled leather
 
 // car: the built model; c: its specification; right: steering wheel on the right
 export function buildCabin(car, c, right, colour) {
-  const G = new THREE.Group(), ud = car.userData, P = ud.P, L = c.Len, s = c.shape, off = ud.off, side = right ? -1 : 1, ei = .8;
+  const G = new THREE.Group(), ud = car.userData, P = ud.P, L = c.Len, s = c.shape, off = ud.off, side = right ? -1 : 1, ei = 1.25;
   const M = o => new THREE.MeshStandardMaterial({ envMapIntensity: ei, side: THREE.DoubleSide, emissive: o.metalness > .5 ? '#000' : o.color, emissiveIntensity: .9, ...o }), bump = grain();
   const dark = M({ color: '#26282b', roughness: .58, bumpMap: bump, bumpScale: 1.2 }), soft = M({ color: '#1c1d20', roughness: .92 }), roof = M({ color: '#3a3b3e', roughness: 1 }), gloss = M({ color: '#08090a', roughness: .12, metalness: .2 }), metal = M({ color: '#a9aeb4', roughness: .28, metalness: 1 }), accent = M({ color: colour, roughness: .3, metalness: .4 });
   const add = (g, m, x = 0, y = 0, z = 0, to = G) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.userData.cabin = 1; to.add(o); return o; };
@@ -80,11 +80,11 @@ export function buildCabin(car, c, right, colour) {
     x.font = '700 124px BC'; x.fillText(Math.round(v.kmh), 180, 190); x.font = '600 34px BC'; x.fillStyle = '#9aa4b0'; x.fillText('km/h', 180, 268);
     const row = (y, k, val) => { x.textAlign = 'left'; x.fillStyle = '#9aa4b0'; x.fillText(k, 760, y); x.fillStyle = glow; x.textAlign = 'right'; x.fillText(val, 980, y); }; row(130, 'Throttle', Math.round(v.load * 100) + '%'); row(190, 'Brake', Math.round(v.brakeOn * 100) + '%'); row(250, 'G-force', (Math.hypot(v.accX, v.accY) / 9.81).toFixed(1));
   };
-  let t0 = 0, n = 0; G.visible = false; if (ud.inside) ud.inside.seats.scale.x = side;
-  Object.assign(G.userData, { eye, show(on) { G.visible = on; ud.inside?.out.forEach(o => o.visible = !on); },
-    night(on) { G.traverse(o => { const m = o.material; if (m?.envMapIntensity != null) { m.envMapIntensity = on ? .22 : ei; m.emissiveIntensity = on ? .05 : .9; } }); lit.forEach(m => m.color.setScalar(on ? .55 : 1.15)); },
+  let t0 = 0, n = 0; G.visible = false; if (ud.inside) ud.inside.seats.scale.x = side; ud.driver?.place(side);
+  Object.assign(G.userData, { eye, centre(on) { mir.visible = on; }, show(on) { G.visible = on; ud.inside?.out.forEach(o => o.visible = !on); ud.driver?.view(on); },
+    night(on) { G.traverse(o => { const m = o.material; if (m?.envMapIntensity != null) { m.envMapIntensity = on ? .22 : ei; m.emissiveIntensity = on ? .12 : 2.6; } }); lit.forEach(m => m.color.setScalar(on ? .55 : 1.15)); ud.driver?.night(on); },
     update(v, steer, map, dt, info) {
-      spin.rotation.z = steer * 2.1; if ((t0 -= dt) > 0) return; t0 = 1 / 30; dial(clu.getContext('2d'), 1024, 400, v); cluT.needsUpdate = true; if (n++ % 6) return;
+      spin.rotation.z = (ud.driver ? ud.driver.st : steer) * 2.1; if ((t0 -= dt) > 0) return; t0 = 1 / 30; dial(clu.getContext('2d'), 1024, 400, v); cluT.needsUpdate = true; if (n++ % 6) return;
       const x = mid.getContext('2d'); x.fillStyle = '#0a0d12'; x.fillRect(0, 0, 512, 280); x.drawImage(map, 10, 5, 270, 270); x.fillStyle = '#e9edf2'; x.font = '700 44px BC'; x.fillText(info.name, 290, 80, 212); x.fillStyle = '#9aa4b0'; x.font = '600 36px BC'; x.fillText('Lap  ' + info.lap, 290, 140, 212); if (info.best) x.fillText('Best  ' + info.best, 290, 190, 212); midT.needsUpdate = true;
     },
     mirror(tex) { const o = new THREE.Mesh(unitUV(new THREE.ShapeGeometry(roundRect(.238, .060, .026), 8)), glass(tex, 1)); o.position.z = -.0085; o.rotation.y = Math.PI; o.userData.cabin = 1; mir.add(o); } });
