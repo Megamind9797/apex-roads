@@ -73,24 +73,28 @@ async function handler(req, res) {
   });
 }
 
-// One room = one game screen + one phone.
-const rooms = new Map();
+// One room = one game screen + up to four phones. Each phone keeps its number, so it gets its own car back after a dropped connection.
+const rooms = new Map(), PHONES = 4;
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 const send = (ws, o) => ws && ws.readyState === 1 && ws.send(typeof o === 'string' ? o : JSON.stringify(o));
-wss.on('connection', (ws, req, role, id) => {
-  const room = rooms.get(id) || {}; rooms.set(id, room);
-  const other = role === 'game' ? 'phone' : 'game';
-  if (room[role]) { send(room[role], { t: 'replaced' }); room[role].close(); }
-  room[role] = ws; ws.alive = true;
-  send(ws, { t: 'peer', on: !!room[other] }); send(room[other], { t: 'peer', on: true });
-  ws.on('pong', () => ws.alive = true);
-  ws.on('message', d => send(room[other], d.toString()));
-  ws.on('error', () => {});
-  ws.on('close', () => {
-    if (room[role] !== ws) return;
-    delete room[role]; send(room[other], { t: 'peer', on: false });
-    if (!room.game && !room.phone) rooms.delete(id);
-  });
+wss.on('connection', (ws, req, role, id, pid) => {
+  const room = rooms.get(id) || { game: null, phones: new Map(), next: 1 }; rooms.set(id, room);
+  const live = () => [...room.phones.values()].filter(p => p.ws), list = () => send(room.game, { t: 'phones', l: live().map(p => p.id) }), tidy = () => { if (!room.game && !live().length) rooms.delete(id); };
+  ws.alive = true; ws.on('pong', () => ws.alive = true); ws.on('error', () => {});
+  if (role === 'game') {
+    if (room.game) { const o = room.game; room.game = null; send(o, { t: 'replaced' }); o.close(); }
+    room.game = ws; list(); live().forEach(p => send(p.ws, { t: 'peer', on: true }));
+    ws.on('message', d => { const s = d.toString(), to = /^\{"to":(\d+),/.exec(s); if (to) { const p = live().find(p => p.id === +to[1]); if (p) send(p.ws, s); } });
+    ws.on('close', () => { if (room.game !== ws) return; room.game = null; live().forEach(p => send(p.ws, { t: 'peer', on: false })); tidy(); });
+    return;
+  }
+  let p = room.phones.get(pid);
+  if (p?.ws) { const o = p.ws; p.ws = null; send(o, { t: 'replaced' }); o.close(); }
+  if (live().length >= PHONES) { send(ws, { t: 'full' }); ws.close(4003, 'full'); return; }
+  if (!p) { if (room.phones.size > 12) for (const [k, o] of room.phones) if (!o.ws) { room.phones.delete(k); break; } p = { id: room.next++ }; room.phones.set(pid, p); }
+  p.ws = ws; list(); send(ws, { t: 'peer', on: !!room.game });
+  ws.on('message', d => { const s = d.toString(); if (s.startsWith('{"t":')) send(room.game, `{"f":${p.id},` + s.slice(1)); });
+  ws.on('close', () => { if (p.ws !== ws) return; p.ws = null; list(); tidy(); });
 });
 setInterval(() => wss.clients.forEach(ws => { if (!ws.alive) return ws.terminate(); ws.alive = false; ws.ping(); }), 4000);
 function upgrade(req, sock, head) {
@@ -98,7 +102,7 @@ function upgrade(req, sock, head) {
   if (u.pathname === '/mp') { sock.setNoDelay(true); return wss.handleUpgrade(req, sock, head, ws => multi.join(ws, u.searchParams)); }
   if (u.pathname !== '/ws' || !['game', 'phone'].includes(role) || !/^[A-Z0-9]{4,8}$/.test(id)) return sock.destroy();
   sock.setNoDelay(true);
-  wss.handleUpgrade(req, sock, head, ws => wss.emit('connection', ws, req, role, id));
+  wss.handleUpgrade(req, sock, head, ws => wss.emit('connection', ws, req, role, id, (u.searchParams.get('pid') || 'phone').replace(/[^a-z0-9]/gi, '').slice(0, 24)));
 }
 
 // Phones only expose tilt sensors to HTTPS pages, so we make a certificate for this PC and keep it.

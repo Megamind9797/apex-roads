@@ -40,6 +40,7 @@ button:active,button.on{background:var(--ink);color:#111;border-color:var(--ink)
 #toast.on{opacity:1}
 #flash{position:fixed;inset:0;pointer-events:none;z-index:4;box-shadow:inset 0 0 70px 20px var(--hot);opacity:0}
 #rot{display:none;z-index:10}@media(orientation:portrait){#rot{display:flex}}
+#pl{color:#10141b;border-radius:6px;padding:4px 10px;font-size:18px}#note{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#14171b;color:#ffd08a;padding:10px 16px;border-radius:8px;z-index:6;text-align:center}
 #bar button{white-space:nowrap}.seg{flex:none}
 @media(max-width:820px){#bar{font-size:14px;gap:5px}.seg button,#bar>button{padding:0 6px}#dash{min-width:60px;font-size:24px}}
 </style></head><body>
@@ -47,7 +48,7 @@ button:active,button.on{background:var(--ink);color:#111;border-color:var(--ink)
  <div id="bar">
   <div class="seg" id="steerSeg"><button data-v="tilt">Tilt</button><button data-v="wheel">Wheel</button></div>
   <div class="seg" id="transSeg"><button data-v="auto">Auto</button><button data-v="seq">Paddles</button><button data-v="manual">Clutch</button></div>
-  <div class="sp"></div><div id="dash"><span id="spd">0</span><small>km/h</small></div><div class="sp"></div>
+  <b id="pl" hidden></b><div class="sp"></div><div id="dash"><span id="spd">0</span><small>km/h</small></div><div class="sp"></div>
   <button data-k="start" id="ign">Engine</button><button data-k="camera">View</button><button data-k="lights">Lights</button><button data-k="horn">Horn</button><button data-k="reset">Reset</button><button class="vibBtn" aria-pressed="true">Vibrate</button><button data-k="pause">Menu</button>
  </div>
  <div id="rpm"><i></i></div>
@@ -61,8 +62,9 @@ button:active,button.on{background:var(--ink);color:#111;border-color:var(--ink)
  </div>
 </div>
 <div id="flash"></div><div id="toast"></div>
-<div class="ov" id="menu" hidden><h1>Pick your drive</h1>
- <div class="row"><button data-k="carPrev">&#9664;</button><span id="mCar"></span><button data-k="carNext">&#9654;</button></div>
+<div id="note" hidden></div>
+<div class="ov" id="menu" hidden><h1 id="mWho">Pick your drive</h1>
+ <div class="row"><button data-k="carPrev">&#9664;</button><span id="mCar"></span><button data-k="carNext">&#9654;</button><button data-k="colNext">Colour</button></div>
  <div class="row"><button data-k="trackPrev">&#9664;</button><span id="mTrack"></span><button data-k="trackNext">&#9654;</button></div>
  <button class="go" data-k="go">Drive</button><button class="vibBtn" style="padding:10px 18px" aria-pressed="true">Vibrate on</button></div>
 <div class="ov" id="wait" hidden><h1>Looking for the game</h1><p>Keep the game open on your PC, with both devices on the same Wi-Fi.</p></div>
@@ -74,18 +76,20 @@ const room=new URLSearchParams(location.search).get('r')||'';
 const store={get(k,d){try{return localStorage.getItem(k)||d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 let steerMode=store.get('steer','tilt'),trans='auto',started=false,ws,peer=false,S={v:0,r:0,g:1,vib:0};
 const I={s:0,g:0,b:0,c:0};let last='';
+const pid=store.get('pid','')||(()=>{const p=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>(b%36).toString(36)).join('');store.set('pid',p);return p})();
 const send=o=>ws&&ws.readyState===1&&ws.send(JSON.stringify(o));
 function toast(m,ms=3500){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),ms)}
 
 /* connection */
 let dead=false;
 function connect(){
-  ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws?role=phone&room=${room}`);
+  ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws?role=phone&room=${room}&pid=${pid}`);
   ws.onopen=()=>{last=''};
   ws.onmessage=e=>{const m=JSON.parse(e.data);
-    if(m.t==='peer'){peer=m.on;last='';ui();if(peer)send({t:'hello'})}
-    else if(m.t==='replaced'){dead=true;$('#wait').hidden=false;$('#wait h1').textContent='Another phone took over';$('#wait p').textContent='Reload this page to take control back.'}
-    else if(m.t==='s'){const menu=S.menu,tr=trans;S={...S,...m};trans=S.trans||trans;if(menu!==S.menu||tr!==trans)ui();draw()}
+    if(m.t==='peer'){peer=m.on;last='';ui();if(peer)send({t:'hello',in:started})}
+    else if(m.t==='full'){dead=true;$('#wait').hidden=false;$('#wait h1').textContent='Four phones are already playing';$('#wait p').textContent='Wait for a free place, then reload this page.'}
+    else if(m.t==='replaced'){dead=true;$('#wait').hidden=false;$('#wait h1').textContent='Open in another tab';$('#wait p').textContent='Reload this page to take control back.'}
+    else if(m.t==='s'){const menu=S.menu,tr=trans;if(m.pl!==S.pl||m.n!==S.n||m.note!==S.note)setTimeout(who);S={...S,...m};trans=S.trans||trans;if(menu!==S.menu||tr!==trans)ui();draw()}
     else if(m.t==='e')event(m)};
   ws.onclose=()=>{peer=false;if(dead)return;ui();setTimeout(connect,900)};
 }
@@ -167,6 +171,7 @@ function ui(){
   if(built!==trans){built=trans;buildC()}
   if(!dead)$('#wait').hidden=peer;$('#menu').hidden=!S.menu;
 }
+function who(){const b=$('#pl');b.hidden=!S.pl||!(S.n>1);b.textContent='P'+S.pl;b.style.background=S.tint||'#fff';const h=$('#mWho');h.textContent=S.note||(S.n>1?`You are Player ${S.pl} of ${S.n}`:'Pick your drive');h.style.color=S.n>1&&!S.note?S.tint:'';$('#note').hidden=!S.note||S.menu;$('#note').textContent=S.note||''}
 const G=g=>g<0?'R':g===0?'N':g;
 function draw(){
   $('#spd').textContent=Math.round(S.v);const i=$('#rpm i');i.style.transform=`scaleX(${clamp(S.r,0,1)})`;i.style.background=S.r>.93?'var(--hot)':S.r>.8?'var(--am)':'var(--ok)';
@@ -181,7 +186,7 @@ function loop(){
 $('#startBtn').onclick=async()=>{
   try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch{}
   addEventListener('deviceorientation',onTilt);
-  started=true;$('#hello').hidden=true;buzz(40);checkTilt();setTimeout(()=>{if(gotTilt)zero=Math.abs(raw)<.35?raw:0},1200);
+  started=true;send({t:'hello',in:true});$('#hello').hidden=true;buzz(40);checkTilt();setTimeout(()=>{if(gotTilt)zero=Math.abs(raw)<.35?raw:0},1200);
   try{await document.documentElement.requestFullscreen({navigationUI:'hide'});await screen.orientation.lock('landscape')}catch{}
   const wake=async()=>{try{await navigator.wakeLock.request('screen')}catch{}};wake();document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();else rel.forEach(f=>f())})};
 document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});

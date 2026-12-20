@@ -27,8 +27,10 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
 #pair small{display:block;color:var(--dim);font-size:14px;word-break:break-all;margin-bottom:8px}#pair .row{display:flex;gap:6px;flex-wrap:wrap}#pair select,#pair button{font-size:15px;padding:5px 9px;max-width:100%}
 .opt{display:flex;flex:0 0 100%;align-items:center;gap:8px;padding:8px 14px}.opt select{flex:1;min-width:0;padding:5px 8px}.opt label{color:var(--dim)}.opt select+label{margin-left:10px}
 #mp input{font:inherit;color:#fff;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:6px;padding:6px 10px;width:100%;min-width:0;user-select:text}#mp input::placeholder{color:#aeb6c1}#mp input:focus-visible{outline:3px solid var(--org);outline-offset:1px}#mpIn{text-transform:uppercase}#mpIn::placeholder{text-transform:none}#mpOff{display:flex;flex-direction:column;gap:7px}#mp .row{display:flex;gap:7px}#mp .wide{background:#fff;color:#14171d;border-color:#fff}
-#mp .code{display:flex;align-items:center;justify-content:space-between;gap:8px}#mp .code b{font-size:38px;line-height:1;letter-spacing:.08em}#mp .code button,#mpLeave,#mpStop{font-size:15px;padding:5px 9px}#mpMsg{color:#ffd08a;margin:6px 0}#mpList{list-style:none;padding:0;margin:8px 0;max-height:30vh;overflow:auto}#mpList li{display:grid;grid-template-columns:12px auto 1fr;gap:8px;align-items:center;padding:3px 0}#mpList i{width:12px;height:12px;border-radius:3px}#mpList span{color:var(--dim);font-size:15px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#pair.small #pq{display:none}.lock .tc:not(.sel){opacity:.45;pointer-events:none}button:disabled,select:disabled{opacity:.55;cursor:default}#go:disabled{background:#555d69;filter:none}
+#mp .code{display:flex;align-items:center;justify-content:space-between;gap:8px}#mp .code b{font-size:38px;line-height:1;letter-spacing:.08em}#mp .code button,#mpLeave,#mpStop{font-size:15px;padding:5px 9px}#mpMsg{color:#ffd08a;margin:6px 0}#mpList,#crew{list-style:none;padding:0;margin:8px 0;max-height:30vh;overflow:auto}#mpList li,#crew li{display:grid;grid-template-columns:12px auto 1fr;gap:8px;align-items:center;padding:3px 0}#mpList i,#crew i{width:12px;height:12px;border-radius:3px}#mpList span,#crew span{color:var(--dim);font-size:15px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pq.more #url,#pq.more #cert,#pq.more .row{display:none}
+#views{position:fixed;inset:0;pointer-events:none;background:none}.view{position:absolute;overflow:hidden;box-shadow:0 0 0 1.5px #05070a}.hudv{position:absolute;left:0;top:0;transform-origin:0 0;text-shadow:0 1px 6px rgba(0,0,0,.65)}.view .who{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:20px;font-style:italic;background:rgba(10,13,19,.6);padding:1px 12px;border-radius:6px}
+.lock .tc:not(.sel){opacity:.45;pointer-events:none}button:disabled,select:disabled{opacity:.55;cursor:default}#go:disabled{background:#555d69;filter:none}
 #bottom{grid-area:3/1/4/4;display:flex;flex-wrap:wrap;gap:14px;align-items:stretch}
 #tracks{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;flex:1;min-width:0}
 .tc{position:relative;height:132px;padding:0;border:3px solid transparent;border-radius:10px;overflow:hidden;background:#222a35 center/cover;text-align:left;min-width:0}.tc:hover{border-color:rgba(255,255,255,.5)}
@@ -42,7 +44,7 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
 #skill{position:absolute;right:30px;top:20px;text-align:right}#skill b{font-size:40px;display:block;line-height:1}#skill span{font-size:19px;color:#ffe08a}
 #msg{position:absolute;left:50%;top:24%;transform:translateX(-50%);font-size:52px;text-align:center;opacity:0;transition:opacity .15s;white-space:nowrap}#msg.on{opacity:1}
 #count{position:absolute;left:50%;top:36%;transform:translate(-50%,-50%);font-size:190px}
-#fps{position:absolute;left:28px;bottom:232px;font-size:18px;font-weight:600;color:#fff;background:rgba(10,13,19,.5);padding:3px 10px;border-radius:6px}
+#fps{position:fixed;left:28px;bottom:232px;font-size:18px;font-weight:600;color:#fff;background:rgba(10,13,19,.5);padding:3px 10px;border-radius:6px}
 #gpu{font-size:14px;line-height:1.35;color:#ffd08a;margin-top:8px}
 #ctl{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);white-space:nowrap;font-size:15px;color:#e6eaef;opacity:.9;text-align:center}
 #over{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,9,14,.6)}#over .pan{min-width:340px;padding:26px 30px;display:flex;flex-direction:column;gap:10px}#over h1{font-size:50px}#over button{font-size:22px;padding:10px 16px;text-align:left}#over table{font-size:20px;border-spacing:18px 2px;margin-left:-18px}
@@ -56,8 +58,8 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
  <div id="logo" class="big">APEX <i>ROADS</i></div>
  <div id="car"><h2 id="brand"></h2><h1 id="cname" class="big"></h1><div id="stats"></div><div class="nav"><button id="prev" aria-label="Previous car">&#9664;</button><button id="next" aria-label="Next car">&#9654;</button><div id="cols"></div></div></div>
  <div id="side">
-  <div class="pan" id="pair"><h3 id="pt">Scan to drive with your phone</h3><p id="pp">Use the same Wi-Fi as this PC.</p><p id="gpu" hidden></p><div id="pq"><div id="qr"></div><small id="url"></small><p id="cert" style="margin-bottom:8px">Your phone will warn about the connection once. Tap Advanced, then Proceed: the page is served by your own PC.</p><div class="row"><button id="alt"></button><select id="net" aria-label="Network"></select></div></div></div>
- <div class="pan" id="mp"><h3>Play with friends</h3>
+  <div class="pan" id="pair"><h3 id="pt">Scan to drive with your phone</h3><p id="pp">Use the same Wi-Fi as this PC.</p><p id="gpu" hidden></p><div id="pq"><div id="qr"></div><small id="url"></small><p id="cert" style="margin-bottom:8px">Your phone will warn about the connection once. Tap Advanced, then Proceed: the page is served by your own PC.</p><div class="row"><button id="alt"></button><select id="net" aria-label="Network"></select></div></div><ul id="crew" hidden></ul><button id="kbp" hidden></button></div>
+ <div class="pan" id="mp"><h3>Play with friends online</h3>
    <div id="mpOff"><input id="mpName" maxlength="14" aria-label="Your name" autocomplete="off"><button id="mpMake" class="wide">Create a room</button><div class="row"><input id="mpIn" placeholder="Room code" aria-label="Room code" autocomplete="off" spellcheck="false"><button id="mpJoin">Join</button></div></div>
    <p id="mpMsg" role="status" hidden></p><button id="mpStop" hidden>Cancel</button>
    <div id="mpOn" hidden><div class="code"><b id="mpCode"></b><button id="mpCopy">Copy invite link</button></div><p id="mpHint"></p><ul id="mpList"></ul><button id="mpLeave">Leave room</button></div></div>
@@ -75,8 +77,9 @@ select option{color:#111}button:hover{background:rgba(255,255,255,.18)}button:fo
  <div id="tl"><div class="p big" id="pos"></div><div id="lap"></div><div id="time"></div><div id="best"></div></div>
  <div id="skill"><b class="big" id="sc"></b><span id="sn"></span></div>
  <canvas id="map" width="380" height="380"></canvas><canvas id="tach" width="500" height="500"></canvas>
- <div id="msg" class="big"></div><div id="count" class="big"></div><div id="ctl"></div><div id="fps" hidden></div>
+ <div id="msg" class="big"></div><div id="count" class="big"></div><div id="ctl"></div>
 </div>
+<div id="views" hidden></div><div id="fps" hidden></div>
 <div id="over" hidden><div class="pan"><h1 class="big" id="ot"></h1><div id="ob"></div><button id="resume">Resume</button><button id="restart">Restart</button><button id="quit">Change car or route</button></div></div>
 <div id="err" hidden></div>
 <script type="module" src="/js/main.js"></script>
