@@ -17,7 +17,8 @@ export function nightKit(car, spec, player) {
   const t = maps(); shared ||= { pool: add(t.pool), poolG: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2) };
   const L = spec.Len, f = car.userData.off ?? L / 2, b = f - L, y = spec.id === 'truck' ? .95 : .62, x = spec.W * .36, kit = { heads: [], tails: [] };
   const spr = (c, px, py, pz, list) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t.flare, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); s.position.set(px, py, pz); s.userData.c = new THREE.Color(c); s.renderOrder = 6; car.add(s); list.push(s); };
-  for (const s of [1, -1]) { spr('#fff0d4', s * x, y, f + .1, kit.heads); spr('#ff2010', s * x, y + .12, b - .1, kit.tails); }
+  const { head: hl, tail: tl } = car.userData.lamps || {};
+  for (const s of [1, -1]) { spr('#fff0d4', s * (hl?.[0] ?? x), hl?.[1] ?? y, (hl ? Math.max(hl[2], f - .5) : f) + .1, kit.heads); spr('#ff2010', s * (tl?.[0] ?? x), tl?.[1] ?? y + .12, (tl ? Math.min(tl[2], b + .5) : b) - .1, kit.tails); }
   { const p = new THREE.Mesh(shared.poolG, player ? add(t.pool, '#777') : shared.pool); p.scale.set(player ? 9.5 : 8.5, 1, player ? 34 : 26); p.position.set(0, .05, f + (player ? 17 : 13)); p.renderOrder = 3; car.add(hide(p)); kit.pool = p; }
   const r = new THREE.Mesh(shared.poolG, add(t.red)); r.scale.set(spec.W * 2.1, 1, 4.6); r.position.set(0, .05, b - 1.1); r.renderOrder = 3; car.add(hide(r)); kit.red = r;
   const v = new THREE.Vector3(), d = new THREE.Vector3();

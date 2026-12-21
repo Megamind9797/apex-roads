@@ -61,6 +61,11 @@ export const TRAFFIC = {
     shape: { cowl: .23, rf: .37, rp: .47, rr: .74, deck: .93, yn: .55, yc: .68, yd: .68, yt: .58, belt: .65, fend: .01, hip: .02, wa: .25, wc: .88, roofW: .68, four: 1, bot: .14 }, look: { head: 'slim', tail: 'wrap', wing: 'roof', front: 'plain', rim: 'five', rimC: '#a7abaf', exhaust: 'none' } },
 };
 TRAFFIC.cab = { ...TRAFFIC.sedan, id: 'cab', colors: ['#f2b100'], cab: 1 };
+// Real models for it. Each: name, model, length, width, height, wheelbase, nose to middle, tyre, drawn stand-in, and the weight of the big ones.
+const STREET = ['#e6e8e8', '#cfd3d5', '#a9adb1', '#70757a', '#33373b', '#17191c', '#1d3557', '#6a1719', '#e6e8e8', '#8f979c', '#24282c', '#4a5a5f'];
+for (const [id, model, Len, W, H, wb, nose, tyre, as, mass] of [['sedan', 'tsedan', 4.72, 1.84, 1.45, 2.83, 2.35, .33, 'sedan'], ['suv', 'tsuv', 4.65, 1.9, 1.75, 2.75, 2.26, .379, 'suv'], ['hatch', 'thatch', 4.05, 1.76, 1.38, 2.46, 2.06, .307, 'hatch'], ['comp', 'tcomp', 3.75, 1.68, 1.51, 2.40, 1.96, .28, 'hatch'], ['mini', 'tmini', 4.85, 1.95, 1.85, 2.99, 2.36, .335, 'suv'], ['off', 'toff', 4.4, 1.88, 1.75, 2.59, 2.13, .399, 'suv'], ['pick', 'tpick', 5.35, 1.98, 1.75, 3.30, 2.55, .388, 'suv'], ['sport', 'tsport', 4.42, 1.86, 1.17, 2.77, 2.35, .338, 'sedan'], ['wagon', 'twagon', 4.75, 1.83, 1.5, 2.85, 2.35, .33, 'sedan'], ['cab', 'tcab', 4.75, 1.86, 1.4, 2.6, 2.25, .32, 'cab'], ['police', 'tpol', 4.9, 1.9, 1.78, 2.63, 2.36, .324, 'sedan'],
+  ['post', 'tpost', 5.6, 2.1, 2.07, 3.39, 2.72, .392, 0, 2600], ['bus', 'tbus', 11.8, 2.6, 2.98, 7.16, 5.86, .515, 0, 9000], ['school', 'tsbus', 9.2, 2.5, 3.1, 5.34, 3.76, .505, 0, 8000], ['garbage', 'tgarb', 8.2, 2.5, 3.03, 4.26, 3.5, .497, 0, 9500], ['ambulance', 'tamb', 6.2, 2.2, 2.31, 3.6, 2.6, .337, 0, 3200], ['service', 'tserv', 5.4, 2.1, 2.24, 3.05, 2.5, .414, 0, 3000]])
+  TRAFFIC[id] = { ...(TRAFFIC[as] || T), id, model, Len, W, H, wb, fo: nose - wb / 2, tyre, ...(mass ? { mass, big: mass > 5000, colors: ['#fff'] } : id === 'cab' ? {} : { colors: STREET }) };
 
 /* ---------- curves ---------- */
 function curve(pts) { // monotone cubic through [x,y] points
@@ -329,7 +334,7 @@ const seats = () => M.seats ||= new THREE.MeshStandardMaterial({ vertexColors: t
 
 // A real model with the game's own driver, shadow and inside view fitted to it.
 function buildReal(c, color, near) {
-  const P = profile(c), off = c.fo + c.wb / 2, sh = new THREE.Mesh(new THREE.PlaneGeometry(c.W * 1.5, c.Len * 1.22).rotateX(-Math.PI / 2), shadowMat()); sh.position.set(0, .022, off - c.Len / 2); sh.renderOrder = 1;
+  const P = near ? profile(c) : null, off = c.fo + c.wb / 2, sh = new THREE.Mesh(new THREE.PlaneGeometry(c.W * 1.5, c.Len * 1.22).rotateX(-Math.PI / 2), shadowMat()); sh.position.set(0, .022, off - c.Len / 2); sh.renderOrder = 1;
   const G = realCar(c.model, color, near, sh), ud = G.userData; ud.spec = c; ud.P = P; ud.off = off; if (!near) return G;
   const { out, in: own } = ud.inside; furnish(c, P, off, G); if (c.bare) out.push(ud.inside.seats); else { G.remove(ud.inside.seats); ud.inside.seats = new THREE.Group(); } ud.inside.out = out; ud.inside.in = own;
   // seen from the driver's seat the body is not drawn, so the door mirrors need housings of their own

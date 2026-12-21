@@ -63,11 +63,11 @@ export class Driver {
     this.st = 0; this.lean = this.nod = this.turn = 0; this.side = 1; this.shift = 0; this.gear = null; this.lever = V(-ex * .86, wy - .215, wz - .10); this.update(null, 0, 0);
   }
   place(side) { this.side = side; this.root.position.x = this.ex * side; this.lever.x = -this.ex * side * .86; this.update(null, 0, 0); }
-  view(inside) { this.body.visible = this.rim.visible = !inside; this.fill.value = this.dark ? (inside ? .10 : .03) : inside ? .55 : .12; }
+  view(inside) { this.near = inside; this.body.visible = this.rim.visible = !inside; this.fill.value = this.dark ? (inside ? .10 : .03) : inside ? .55 : .12; }
   night(on) { this.dark = on; for (const m of this.mats) m.envMapIntensity = m.userData.e * (on ? .25 : 1); }
   // steer: -1 to 1; v: the car (its forces move the body); stick: changes gear by hand
   update(v, steer, dt, stick = false, hit = 0) {
-    const { ey, ez, wy, wz } = this.o, t = performance.now() / 1000, ax = v ? clamp(v.accX, -14, 12) : 0, ay = v ? clamp(v.accY, -16, 16) : 0;
+    this.n = (this.n || 0) + 1; const { ey, ez, wy, wz } = this.o, t = performance.now() / 1000, ax = v ? clamp(v.accX, -14, 12) : 0, ay = v ? clamp(v.accY, -16, 16) : 0;
     this.st = dt ? damp(this.st, steer, 16, dt) : steer; this.lean = damp(this.lean, ay * .0065, 6, dt); this.nod = damp(this.nod, -ax * .0075 + hit * .35, hit > .1 ? 22 : 7, dt); this.turn = damp(this.turn, steer * .42, 5, dt);
     const buzz = v ? Math.min(1, Math.abs(v.vx) / 50) * .0012 : 0, B = this.body, ang = this.st * 2.1; B.rotation.set(-.06 + this.nod * .5, 0, this.lean * .6); B.position.y = ey - .70 + Math.sin(t * 1.5) * .0012 + Math.sin(t * 61) * buzz;
     this.head.rotation.set(this.nod * .9 + .02, -this.turn, this.lean * 1.1 + this.turn * .12, 'YXZ'); this.spin.rotation.z = ang;
@@ -76,7 +76,7 @@ export class Driver {
     for (const a of this.arms) { const q = a.q; pos.set(q * WR, 0, 0).applyMatrix4(M); quat.setFromRotationMatrix(M); E.set(0, 0, -turn * .22); quat.multiply(qa.setFromEuler(E));   // the wrist gives a little, so the hand never looks glued on
       const reach = q === -this.side ? 1 : 0; a.go = damp(a.go, reach && this.shift > 0 ? 1 : 0, 13, dt || .001); if (a.go > .002) { const k = a.go, mid = Math.sin(this.shift / .55 * Math.PI) * .03; p2.copy(this.lever); p2.z += mid; pos.lerp(p2, k); pos.y += Math.sin(k * Math.PI) * .03; quat.slerp(qa.setFromEuler(E.set(1.15, 0, q * .5)), k); }
       a.h.position.copy(pos); a.h.quaternion.copy(quat); wrist.set(q * WRIST[0], WRIST[1], WRIST[2]).applyQuaternion(quat).add(pos); fore.set(q * .057, -.020, -.060).applyQuaternion(quat).add(pos).sub(wrist).normalize();
-      sh.set(q * .178, .425, .012).applyMatrix4(B.matrix); this.sleeve(a, sh, wrist, fore); }
+      sh.set(q * .178, .425, .012).applyMatrix4(B.matrix); if (!v || this.near || (this.n + q) % 6 === 0) this.sleeve(a, sh, wrist, fore); }
   }
   sleeve(a, S, W, out) { // two bones and an elbow, drawn as one creased sleeve
     const U = .285, F = .265, d = dir.subVectors(W, S), D = Math.min(d.length(), U + F - .006); d.normalize(); const x = (U * U - F * F + D * D) / (2 * D), h = Math.sqrt(Math.max(0, U * U - x * x)); pole.set(a.q * .62, -1, -.15); pole.addScaledVector(d, -pole.dot(d)).normalize(); el.copy(S).addScaledVector(d, x).addScaledVector(pole, h);
@@ -84,7 +84,7 @@ export class Driver {
     for (let i = 0; i <= AM; i++) { const t = i / AM; let c; if (t < .36) c = cc.copy(S).lerp(c0, t / .36); else if (t < .62) { const k = (t - .36) / .26; c = cc.copy(c0).multiplyScalar((1 - k) ** 2).addScaledVector(el, 2 * k * (1 - k)).addScaledVector(c1, k * k); } else { const k = (t - .62) / .38; c = cc.copy(c1).lerp(W, k); c.addScaledVector(out, -Math.sin(k * Math.PI) * .006); } C[i].copy(c); }
     const f = this.side; for (let i = 0; i <= AM; i++) { const t = i / AM; T.subVectors(C[Math.min(AM, i + 1)], C[Math.max(0, i - 1)]).normalize(); s1.copy(side).addScaledVector(T, -side.dot(T)).normalize(); u1.crossVectors(T, s1); const r = RAD(t), e = Math.exp(-(((t - .49) / .11) ** 2));
       for (let j = 0; j <= AN; j++) { const g = j / AN * Math.PI * 2, cr = Math.sin(t * 95 + Math.sin(g * 2) * 1.4) * .0026 * e * (1 + bend) * (1.2 - Math.cos(g - 1.57)) + Math.sin(t * 44 + g * 2.0 + a.q) * .0014 + (t > .93 && t < .965 ? .003 : 0), q = r + cr, x = Math.cos(g) * q, y = Math.sin(g) * q * .94; P.setXYZ(i * (AN + 1) + j, C[i].x + s1.x * x + u1.x * y, C[i].y + s1.y * x + u1.y * y, C[i].z + s1.z * x + u1.z * y); } }
-    P.needsUpdate = true; a.g.computeVertexNormals(); weld(a.g, AN); a.g.attributes.normal.needsUpdate = true;
+    P.needsUpdate = true; if (this.near && (this.n + a.q) % 4 && a.lit) return; a.lit = 1; a.g.computeVertexNormals(); weld(a.g, AN); a.g.attributes.normal.needsUpdate = true;   // the folds' shading follows a moment later
   }
 }
 const RK = [[0, .072], [.12, .066], [.34, .054], [.49, .050], [.62, .049], [.78, .042], [.93, .034], [1, .0335]], RAD = t => { for (let i = 1; i < RK.length; i++) if (t <= RK[i][0]) { const k = (t - RK[i - 1][0]) / (RK[i][0] - RK[i - 1][0]); return mix(RK[i - 1][1], RK[i][1], k * k * (3 - 2 * k)); } return RK.at(-1)[1]; };

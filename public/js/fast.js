@@ -6,7 +6,12 @@ const col = new THREE.Color(), M4 = THREE.Matrix4;
 // Instanced and single meshes need different shaders, so a plain material used by both gets a twin: otherwise it is re-checked all the time.
 const twins = new Map(), plain = THREE.Material.prototype.onBeforeCompile;
 export const twin = m => { if (m.onBeforeCompile !== plain || Object.hasOwn(m, 'customProgramCacheKey')) return m; let t = twins.get(m); if (!t) twins.set(m, t = m.clone()); return t; };
-const dm = new THREE.MeshDepthMaterial(); export const instShadow = im => { if (!im.material.alphaTest && !im.customDepthMaterial) im.customDepthMaterial = dm; return im; };
+// Shadows: solid things share one plain material for single meshes and one for instanced ones. Left to itself the renderer uses the same one for
+// both and keeps handing it other pictures, so it has to look up (and now and then build) another program in the middle of a drive.
+const DEPTH = [0, 1].map(() => { const m = new THREE.MeshDepthMaterial(); for (const k of ['map', 'alphaMap', 'displacementMap']) Object.defineProperty(m, k, { get: () => null, set() { } }); return m; });
+const solid = m => !m.alphaTest && !m.alphaMap && !m.alphaToCoverage && !m.displacementMap;
+export const instShadow = o => { if (!o.customDepthMaterial && [].concat(o.material).every(solid)) o.customDepthMaterial = DEPTH[o.isInstancedMesh ? 1 : 0]; return o; };
+export const shadeAll = root => { root.traverse(o => { if (o.isMesh) instShadow(o); }); return root; };
 // Layer 1 is seen by the player but left out of street reflections, where nobody would notice it.
 export const noMirror = o => { o.layers.set(1); return o; };
 // One geometry with the same attributes as its neighbours, ready to merge. `tint` writes a flat vertex colour.

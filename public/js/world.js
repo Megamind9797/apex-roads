@@ -9,6 +9,7 @@ import { loadLand, scrubMaps, grassMap } from './land.js';
 import { surf, pic, skin, leaves, skyMap, SKY, model, GL, photograph, impostor as imp8 } from './scan.js';
 import { roomMaterial, mirrorStreet } from './cityfx.js';
 import { buildCar, TRAFFIC } from './cars.js';
+import { fetchCar } from './real.js';
 import { bake, twin, noMirror, instShadow } from './fast.js';
 import { clamp, mix, sstep, rng, noise, fbm, ridge, canvas, ctex, SURF, leafTex, facade, shops } from './tex.js';
 
@@ -285,7 +286,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
       float edge=${T.city ? '0.' : `smoothstep(-.10,.26,abs(u)-${W.toFixed(2)}+(bl-1.)*.62+(fine-1.)*.30+(sn2(vRd*vec2(.9,1.9))-.5)*.45)`};
       ${T.city ? '' : `vec3 dt=rc(texture2D(tD,vW.xz*.36).rgb,avg(tD),${G3(T.dirt)},.6);c=mix(c,dt*.8,.42*smoothstep(1.5,.0,${W.toFixed(2)}-abs(u)+(bl-1.)*1.2)*smoothstep(.30,.75,sn2(vRd*vec2(1.1,.16)+2.)+fine*.12));c=mix(c,dt,edge);`}
       rW=${wet.toFixed(2)}*smoothstep(.80,1.12,bl*.75+.28*(1.-tr*.2))*(1.-edge);c*=1.-.45*rW;
-      rS=mix(mix(.90-.13*tr-.10*oil,.48,tar*.7),.95,edge);rdN=(n1*mix(.45,1.,near1)+n2*.55)*(1.-tar*.8);
+      rS=mix(mix(.90-.13*tr-.035*oil,.70,tar*.7),.95,edge);rdN=(n1*mix(.45,1.,near1)+n2*.55)*(1.-tar*.8);
       diffuseColor.rgb*=c;`);
     rep(s, 'fragmentShader', '#include <roughnessmap_fragment>', 'float roughnessFactor=mix(rS,.07,rW);');
     rep(s, 'fragmentShader', '#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular*=mix(.42,1.,rW);');   // dry asphalt is duller than the maths says when the sun is low
@@ -316,6 +317,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
     s.uniforms.wT = wU; if (!still) { rep(s, 'vertexShader', '#include <common>', '#include <common>\nuniform float wT;'); rep(s, 'vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat wp=instanceMatrix[3].x*.3+instanceMatrix[3].z*.2;transformed.xz+=vec2(sin(wT*1.7+wp+position.y*.6),cos(wT*1.3+wp+position.x))*.022*min(position.y,9.);\n#endif'); }
     rep(s, 'fragmentShader', '#include <map_fragment>', '#include <map_fragment>\n{vec2 ts=vec2(textureSize(map,0));diffuseColor.a*=1.+.25*max(0.,log2(max(length(dFdx(vMapUv)*ts),length(dFdy(vMapUv)*ts))));}');   // keep thin leaves from fading out with distance
     rep(s, 'fragmentShader', '#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');   // keep the rounded-crown normals on both faces
+    rep(s, 'fragmentShader', '#include <lights_fragment_end>', '#include <lights_fragment_end>\n{float bk=smoothstep(.05,-.35,dot(normal,normalize(-vViewPosition)));reflectedLight.directDiffuse*=1.-.5*bk;reflectedLight.directSpecular*=.16-.13*bk;reflectedLight.indirectSpecular*=.6;}');   // a leaf card is not one mirror: keep the low sun from turning whole sprays white, and the far side of a crown only lets light through
     rep(s, 'fragmentShader', '#include <opaque_fragment>', `outgoingLight+=diffuseColor.rgb*vec3(${sc3.r.toFixed(3)},${sc3.g.toFixed(3)},${sc3.b.toFixed(3)})*(.25+1.25*pow(max(dot(normalize(-vViewPosition),(viewMatrix*vec4(${sunV},0.)).xyz),0.),5.));\n#include <opaque_fragment>`);
   });
   class Cards { constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; }
@@ -349,7 +351,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
   const LEAFY = /^(pin|cyp|sml|jac|sh)[A-D]$/, isLeaf = m => LEAFY.test(m) || ['grass', 'dry', 'fern', 'nettle'].includes(m), cut = m => LEAFY.test(m) || m === 'grass' || m === 'dry', lmat = {};
   // the average leaf colour in each plant's picture, so every plant can be brought to the colour it has in this place
   const MEAN = { cypA: [.0831, .0897, .0279], smlA: [.0762, .11, .0415], jacA: [.0631, .0712, .0271], pinA: [.0374, .0466, .021], pinB: [.0382, .0477, .0215], shA: [.1185, .1055, .0568], shB: [.1314, .1364, .0637], shC: [.1352, .1442, .0626], shD: [.0194, .0167, .0101] };
-  const toned = (m, tint, tone) => { if (!MEAN[m]) return new THREE.Color(tint).multiplyScalar(BOOST[m] || 1); const t = new THREE.Color(tone || tint), a = MEAN[m], f = q => mix(1, q, .9) * 1.5; return new THREE.Color(f(t.r / a[0]), f(t.g / a[1]), f(t.b / a[2])); };
+  const toned = (m, tint, tone) => { if (!MEAN[m]) return new THREE.Color(tint).multiplyScalar(BOOST[m] || 1); const t = new THREE.Color(tone || tint), a = MEAN[m], f = q => mix(1, q, .9) * 1.5, w = tod.warm ? [.8, 1, 1.06] : [1, 1, 1]; return new THREE.Color(f(t.r / a[0]) * w[0], f(t.g / a[1]), f(t.b / a[2]) * w[2]); };   // low warm sun turns olive leaves orange, so they start out greener
   const scanMat = async (m, tint, tone) => lmat[m + tint + tone] ||= leaves(m).then(t => isLeaf(m) ? leafMat(t.map, { alphaTest: LEAFY.test(m) ? .34 : cut(m) ? .22 : 0, color: toned(m, tint, tone), alphaToCoverage: Q.msaa > 0 && cut(m), still: !cut(m) }) : std({ map: t.map, roughness: .95, vertexColors: true }));
   const species = async (name, files, sc0, { sy: sy0 = sc0, tint = '#fff', tone, far = true, near = Q.treeNear, d1 = 3000, bg = '#3c4a22', only, cap = 200 } = {}) => {
     VAR[name] = files.length; for (const [i, e] of files.entries()) {   // a file name, or [file, size, height, shift x, shift z, colour]
@@ -575,7 +577,7 @@ export async function buildWorld(T, todId, Q, renderer, progress) {
     kinds.tl = { near: [[mergeGeometries([new THREE.CylinderGeometry(.09, .11, 6.4, 8).translate(0, 3.2, 0), box(5.4, .12, .12, 2.6, 6.1)].map(g => g.toNonIndexed())), dk], [box(.4, 1.1, .3, 5, 5.7, 0), tl]], d1: 400 };
     let was = false; along(2, (s, p) => { track.point(s, -11.2, p); const on = slab(p.x, p.z); if (was && !on && Math.abs(p.k) < .002) { track.point(s - 2.5, -11, p); put('tl', p.x, .1, p.z, p.yaw + Math.PI + Math.PI); } was = on; });
     // parked cars
-    const ids = ['sedan', 'suv', 'hatch', 'cab']; let k = 0; along(21, (s, p) => { const side = R() < .5 ? 1 : -1, q = track.point(s, side * 11.6), q2 = track.point(s + 6, side * 11.6), q3 = track.point(s - 6, side * 11.6); if (k > 46 || R() < .5 || !slab(q.x, q.z) || !slab(q2.x, q2.z) || !slab(q3.x, q3.z)) return; k++; const t = TRAFFIC[ids[R() * 4 | 0]], c = buildCar(t, t.colors[R() * t.colors.length | 0], 1); track.point(s, side * 9.35, p); c.position.set(p.x, 0, p.z); c.rotation.y = p.yaw + (side > 0 ? Math.PI : 0); c.userData.tail.emissiveIntensity = c.userData.head.emissiveIntensity = .05; scene.add(c); lodItems.push({ cx: p.x, cz: p.z, near: [c], d1: 130, d0: 1e9 }); });
+    const ids = ['sedan', 'suv', 'hatch', 'comp', 'wagon', 'cab', 'mini', 'sedan']; await Promise.all(ids.map(i => fetchCar(TRAFFIC[i].model, 1))); let k = 0; along(21, (s, p) => { const side = R() < .5 ? 1 : -1, q = track.point(s, side * 11.6), q2 = track.point(s + 6, side * 11.6), q3 = track.point(s - 6, side * 11.6); if (k > 46 || R() < .5 || !slab(q.x, q.z) || !slab(q2.x, q2.z) || !slab(q3.x, q3.z)) return; k++; const t = TRAFFIC[ids[R() * ids.length | 0]], c = buildCar(t, t.colors[R() * t.colors.length | 0], 1); track.point(s, side * 9.35, p); c.position.set(p.x, 0, p.z); c.rotation.y = p.yaw + (side > 0 ? Math.PI : 0); c.userData.tail.emissiveIntensity = c.userData.head.emissiveIntensity = .05; scene.add(c); lodItems.push({ cx: p.x, cz: p.z, near: [c], d1: 130, d0: 1e9 }); });
   }
 
   /* ---------- per-frame ---------- */
