@@ -48,15 +48,15 @@ const WEAK = /Intel(?!.*Arc)|UHD|Iris|Radeon\(TM\) Graphics|Radeon Graphics|Vega
 const quality = () => Q = QUAL[opt.qual] || (WEAK ? QUAL.lite : QUAL.high); quality();
 const camera = new THREE.PerspectiveCamera(58, 1, .25, 9000); camera.layers.enable(1);
 let composer, finalPass, aoPass, pxScale = 1;
-const FINAL = { uniforms: { tDiffuse: { value: null }, blur: { value: 0 }, time: { value: 0 }, hit: { value: 0 }, sat: { value: 1.10 }, tone: { value: new THREE.Vector3(1, 1, 1) }, shade: { value: new THREE.Vector3() }, punch: { value: .34 }, px: { value: new THREE.Vector2(.001, .001) }, sun: { value: new THREE.Vector4() }, sunC: { value: new THREE.Color(1, .9, .75) } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: `varying vec2 u;uniform sampler2D tDiffuse;uniform float blur,time,hit,sat,punch;uniform vec3 tone,shade;uniform vec2 px;uniform vec4 sun;uniform vec3 sunC;
+const FINAL = { uniforms: { tDiffuse: { value: null }, blur: { value: 0 }, time: { value: 0 }, hit: { value: 0 }, sat: { value: 1.10 }, tone: { value: new THREE.Vector3(1, 1, 1) }, shade: { value: new THREE.Vector3() }, punch: { value: .34 }, px: { value: new THREE.Vector2(.001, .001) }, sun: { value: new THREE.Vector4() }, sunC: { value: new THREE.Color(1, .9, .75) }, sharp: { value: new THREE.Vector2(.45, .05) } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: `varying vec2 u;uniform sampler2D tDiffuse;uniform float blur,time,hit,sat,punch;uniform vec3 tone,shade;uniform vec2 px,sharp;uniform vec4 sun;uniform vec3 sunC;
   float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+time)*43758.5453);}
   float L(vec2 p){return dot(texture2D(tDiffuse,p).rgb,vec3(.2126,.7152,.0722));}
   float disc(vec2 p,vec2 c,float r){return smoothstep(r,r*.82,length((p-c)*vec2(sun.w,1.)));}
   void main(){vec2 c=u-vec2(.5,.54);float r=length(c*vec2(1.25,1.));float car=smoothstep(.0,.30,length((u-vec2(.5,.36))*vec2(1.2,1.1))-.10);
     float a=blur*smoothstep(.12,.75,r)*car;vec3 s=vec3(0.);float j=h(gl_FragCoord.xy);
     if(a>.002){for(int i=0;i<10;i++){s+=texture2D(tDiffuse,u-c*a*(float(i)+j)/10.).rgb;}s/=10.;}
-    else{s=texture2D(tDiffuse,u).rgb;vec3 n=(texture2D(tDiffuse,u+vec2(px.x,0.)).rgb+texture2D(tDiffuse,u-vec2(px.x,0.)).rgb+texture2D(tDiffuse,u+vec2(0.,px.y)).rgb+texture2D(tDiffuse,u-vec2(0.,px.y)).rgb)*.25;s+=clamp((s-n)*.45,-.05,.05);}
+    else{s=texture2D(tDiffuse,u).rgb;vec3 n=(texture2D(tDiffuse,u+vec2(px.x,0.)).rgb+texture2D(tDiffuse,u-vec2(px.x,0.)).rgb+texture2D(tDiffuse,u+vec2(0.,px.y)).rgb+texture2D(tDiffuse,u-vec2(0.,px.y)).rgb)*.25;s+=clamp((s-n)*sharp.x,-sharp.y,sharp.y);}
     if(sun.z>.001){vec2 d=sun.xy-u;float g=0.;for(int i=0;i<12;i++){vec2 p=u+d*(float(i)+j)/12.;g+=smoothstep(.80,1.,L(p))*exp(-6.*length((p-sun.xy)*vec2(sun.w,1.)));}g/=12.;
       float v=0.;for(int i=0;i<4;i++){float k=float(i)*1.571+.4;v+=smoothstep(.75,.95,L(sun.xy+vec2(cos(k),sin(k)*sun.w)*.006));}v*=.25*sun.z;
       vec3 f=sunC*g*sun.z*.55;vec2 q=vec2(.5)-sun.xy;f+=v*(vec3(.06,.035,.02)*disc(u,sun.xy+q*.62,.035)+vec3(.02,.04,.05)*disc(u,sun.xy+q*1.35,.075)+vec3(.045,.03,.05)*disc(u,sun.xy+q*1.62,.028)+vec3(.02,.035,.02)*disc(u,sun.xy+q*2.05,.12));s=1.-(1.-s)*(1.-clamp(f,0.,1.));}
@@ -147,7 +147,7 @@ function gear(g) { if (G.state !== 'drive' || !G.v) return; shiftFx(G.v.requestG
 function shiftFx(r) { if (r === 'shift') { snd.shift(); tell({ t: 'e', k: 'shift' }); G.kick = .5; } if (r === 'grind') { snd.grind(); tell({ t: 'e', k: 'grind' }); say('Use the clutch', 900); } }
 function setTrans(t) { if (!['auto', 'seq', 'manual'].includes(t)) return; opt.trans = t; $('#trans').value = t; save(); G.v?.setTrans(t); push(true); }
 function button(k) {
-  if (G.state === 'menu') { const c = CARS.findIndex(c => c.id === opt.car), t = TRACKS.findIndex(c => c.id === opt.track), w = (i, n) => (i + n) % n; if (k === 'carNext') pickCar(CARS[w(c + 1, CARS.length)].id); if (k === 'carPrev') pickCar(CARS[w(c - 1, CARS.length)].id); if (k === 'trackNext') pickTrack(TRACKS[w(t + 1, TRACKS.length)].id); if (k === 'trackPrev') pickTrack(TRACKS[w(t - 1, TRACKS.length)].id); if (k === 'go') { if (!net.room) go(); else if (net.host) net.send({ t: 'go', set: { track: opt.track, tod: opt.tod, mode: opt.mode } }); else if (net.room.phase === 'run' && net.room.set.mode === 'free') go(); } push(true); return; }
+  if (G.state === 'menu') { const c = CARS.findIndex(c => c.id === opt.car), t = TRACKS.findIndex(c => c.id === opt.track), w = (i, n) => (i + n) % n; if (k === 'carNext') pickCar(CARS[w(c + 1, CARS.length)].id); if (k === 'carPrev') pickCar(CARS[w(c - 1, CARS.length)].id); if (k === 'trackNext') pickTrack(TRACKS[w(t + 1, TRACKS.length)].id); if (k === 'trackPrev') pickTrack(TRACKS[w(t - 1, TRACKS.length)].id); if (k === 'go') needName(() => { if (!net.room) go(); else if (net.host) net.send({ t: 'go', set: { track: opt.track, tod: opt.tod, mode: opt.mode } }); else if (net.room.phase === 'run' && net.room.set.mode === 'free') go(); }); push(true); return; }
   if (G.state !== 'drive') return;
   if (k === 'pause') return ended() ? quit() : pause(!(G.paused || G.away));
   if (G.paused || G.away) return;
@@ -200,7 +200,7 @@ async function go() {
     $('#bar i').style.width = '96%'; setupPost(W.scene); renderer.toneMappingExposure = W.tod.exposure; { const g = W.night ? [[1.03, 1, .97], [-.004, 0, .014]] : W.tod.warm ? [[1.05, 1, .90], [-.006, .002, .020]] : [[1.02, 1, .97], [-.006, .002, .013]]; finalPass.uniforms.tone.value.set(...g[0]); finalPass.uniforms.shade.value.set(...g[1]); if (composer.glow) composer.glow.threshold = W.night ? 1.15 : 2.2; } renderer.shadowMap.needsUpdate = true;
     each(() => { frameWorld(0, 1 / 60); if (!PL.length) { dent(.1, G.car.position.x, G.car.position.z); repair(); } }); fx.bits.count = 1; W.scene.updateMatrixWorld(true); firstShine(); await warm(W); fx.bits.count = 0;
   } catch (e) { console.error(e); $('#err').hidden = false; $('#err').textContent = 'The route could not be loaded. Reload the page and try Graphics: Low. (' + e.message + ')'; return; }
-  G.t = 0; each(() => { G.lapT = 0; G.lap = 0; G.total = 0; G.prog = G.loc.s > W_len() / 2 ? G.loc.s - W_len() : G.loc.s; G.best = store.get('best.' + T.id); G.over = false; }); G.done = false; G.count = G.race ? (G.mp ? 99 : 3.99) : 0; G.state = 'drive'; G.paused = false; G.over = false; if (G.mp) { net.send({ t: 'ready' }); if (G.startAt) G.count = 4.2; crowd(); } each(i => { if (opt.trans === 'manual' && !G.v.ev) setTimeout(() => as(PL[i], () => G.v.gear === 0 && say('Clutch in, then 1st gear', 4000)), 3200); if (PL.length && !G.race) say(`Player ${i + 1}`, 2600); }); $('#load').hidden = true; $('#hud').hidden = !!PL.length; $('#views').hidden = !PL.length; setTimeout(() => $('#ctl').hidden = true, 12000); if (!G.race && !PL.length) say(T.name, 2600); push(true); last = performance.now();
+  G.t = 0; each(() => { G.lapT = 0; G.lap = 0; G.total = 0; G.prog = G.loc.s > W_len() / 2 ? G.loc.s - W_len() : G.loc.s; G.best = store.get('best.' + T.id); G.over = false; }); G.done = false; G.count = G.race ? (G.mp ? 99 : 3.99) : 0; G.state = 'drive'; played(T); G.paused = false; G.over = false; if (G.mp) { net.send({ t: 'ready' }); if (G.startAt) G.count = 4.2; crowd(); } each(i => { if (opt.trans === 'manual' && !G.v.ev) setTimeout(() => as(PL[i], () => G.v.gear === 0 && say('Clutch in, then 1st gear', 4000)), 3200); if (PL.length && !G.race) say(`Player ${i + 1}`, 2600); }); $('#load').hidden = true; $('#hud').hidden = !!PL.length; $('#views').hidden = !PL.length; setTimeout(() => $('#ctl').hidden = true, 12000); if (!G.race && !PL.length) say(T.name, 2600); push(true); last = performance.now();
 }
 // Draw everything once behind the loading screen: shaders, textures and shapes are then ready, so nothing stutters on first sight.
 async function warm(W) {
@@ -437,6 +437,7 @@ function sight(t, dt) { // where this player looks from
   G.camInit = true; camera.position.copy(cp); camera.lookAt(look); C.lean = damp(C.lean, clamp(v.accY * .0022, -.03, .03), 3, dt); camera.rotateZ(m === 2 ? -C.rol * .8 : m >= 2 ? -C.rol * .5 : C.lean - C.push * C.side * .05 * Math.cos(t * 21)); C.fov = damp(C.fov, (m ? 62 : 56) + (PL.length === 2 ? 6 : 0) + sn * (m === 2 ? 8 : 21) - (G.kick || 0) * 2 - C.push * 9, 4, dt); if (Math.abs(camera.fov - C.fov) > .01) { camera.fov = C.fov; camera.near = opt.cam === 2 ? .16 : .25; camera.updateProjectionMatrix(); }
   if (G.shot) G.shot(camera, px, y, pz, v.yaw);
   C.sp = sp; G.hitV = damp(G.hitV || 0, 0, 6, dt);
+  renderer.toneMappingExposure = damp(renderer.toneMappingExposure, G.W.tod.exposure * (m === 2 ? (G.W.night ? 1.08 : 1.22) : 1), 3, dt);   // from the seat the eye opens up a little for the darker cabin
 }
 function finish() { // speed blur, sun rays and the darkening after a hit
   const sp = C.sp, m = opt.cam, t = G.t || 0; if (finalPass) { finalPass.uniforms.blur.value = clamp((sp - 12) / 75, 0, 1) * (m === 2 ? .025 : m >= 2 ? .05 : .065); finalPass.uniforms.time.value = t % 7; sunOnScreen(finalPass.uniforms); finalPass.uniforms.hit.value = G.hitV || 0; }
@@ -483,6 +484,20 @@ const net = new Net((t, m) => {
   else if (t === 'gone' || t === 'bye') { net.cars.delete(m.id); const c = (G.rivals || []).find(c => c.id === m.id); if (c && !c.gone) { c.gone = true; c.g.visible = false; c.tag.visible = false; c.ghost = true; say(`${c.name} left`, 1500); if (G.over) results(); } }
   else if (t === 'state' || t === 'end') { netMsg = t === 'end' ? m : { wait: 'Connecting...', wake: 'Waking up the online server. This can take a minute.', again: 'Connection lost. Trying again...' }[m]; if (G.state === 'menu') lobby(); else if (G.mp && netMsg) say(netMsg, 2500); }
 });
+// The person who runs the game can see who played, so a name is asked for once, before the first drive.
+function needName(then) {
+  if (store.get('name')) return then();
+  const box = $('#who'), i = $('#whoName'); box.hidden = false; i.focus();
+  $('#whoF').onsubmit = e => { e.preventDefault(); const n = i.value.trim().slice(0, 14); if (!n) { i.focus(); return; } store.set('name', n); $('#mpName').value = n; box.hidden = true; then(); };
+  $('#whoNo').onclick = () => { box.hidden = true; }; box.onkeydown = e => { if (e.key === 'Escape') box.hidden = true; };
+}
+// Tells the server who started a drive, for the owner's private list of players: once per car and route every 20 minutes.
+function played(T) {
+  const name = store.get('name'), c = CARS.find(c => c.id === opt.car); if (!name || !c) return;
+  const k = [name, c.id, T.id, opt.mode].join('|'); let s = {}; try { s = JSON.parse(sessionStorage.played || '{}'); } catch { }
+  if (Date.now() - (s[k] || 0) < 20 * 60e3) return; s[k] = Date.now(); sessionStorage.played = JSON.stringify(s);
+  fetch('/api/played', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, car: `${c.brand} ${c.name}`, route: T.name, mode: opt.mode, tod: opt.tod, online: !!G.mp }), keepalive: true }).catch(() => { });
+}
 const myName = () => (store.get('name') || '').slice(0, 14) || 'Driver ' + (store.get('num') || (store.set('num', 10 + Math.random() * 89 | 0), store.get('num'))), meNow = () => ({ name: myName(), car: opt.car, col: opt.color });
 const tintOf = id => COLORS[(id - 1) % COLORS.length];
 // Adds a car for every other player in this run, and drops nobody's twice.
@@ -520,7 +535,7 @@ function lobby() { // the "Play with friends" box in the menu
 const tellRoom = () => { if (!net.live) return; net.who = meNow(); net.send({ t: 'me', ...net.who }); if (net.host) net.send({ t: 'set', set: { track: opt.track, tod: opt.tod, mode: opt.mode } }); };
 function lobbySetup() {
   $('#mpName').value = store.get('name') || ''; $('#mpName').placeholder = myName(); $('#mpName').onchange = () => { store.set('name', $('#mpName').value.trim()); tellRoom(); };
-  $('#mpMake').onclick = () => { netMsg = ''; net.code = ''; net.connect(meNow(), true); firstSet = true; lobby(); }; const join = () => { const c = $('#mpIn').value.trim().toUpperCase().replace(/.*ROOM=/, '').replace(/[^A-Z0-9]/g, ''); if (c.length < 4) { netMsg = 'Type the 4-letter room code.'; return lobby(); } netMsg = ''; net.code = c; net.connect(meNow(), false); lobby(); }; $('#mpJoin').onclick = join; $('#mpIn').onkeydown = e => { if (e.key === 'Enter') join(); };
+  $('#mpMake').onclick = () => needName(() => { netMsg = ''; net.code = ''; net.connect(meNow(), true); firstSet = true; lobby(); }); const join = () => needName(() => { const c = $('#mpIn').value.trim().toUpperCase().replace(/.*ROOM=/, '').replace(/[^A-Z0-9]/g, ''); if (c.length < 4) { netMsg = 'Type the 4-letter room code.'; return lobby(); } netMsg = ''; net.code = c; net.connect(meNow(), false); lobby(); }); $('#mpJoin').onclick = join; $('#mpIn').onkeydown = e => { if (e.key === 'Enter') join(); };
   $('#mpLeave').onclick = () => net.leave(); $('#mpStop').onclick = () => { netMsg = ''; net.leave(); }; $('#mpCopy').onclick = async () => { const u = invite(net.code); try { await navigator.clipboard.writeText(u); $('#mpCopy').textContent = 'Link copied'; } catch { prompt('Copy this link', u); } setTimeout(() => $('#mpCopy').textContent = 'Copy invite link', 2000); };
   const c = QUERY.get('room'); if (c) { net.code = c.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); history.replaceState(0, '', location.pathname); net.connect(meNow(), !!sessionStorage.mpBack); } else if (net.code) net.connect(meNow(), true); lobby();
 }
@@ -555,7 +570,7 @@ function loop(now) {
 // Keeps the picture at the screen's own rate (up to 120 a second) by easing detail down a ladder, and back up when there is room.
 const LADDER = [[1, 1], [.9, 1], [.8, 1], [.8, 0], [.7, 0], [.6, 0], [.52, 0], [.45, 0]]; let rung = 0, ceiling = 0, hz = 60, frameNo = 0, mirrorOn = true, calm = 0, tryAt = null; const gaps = [];
 function rate(raw) { if (raw > 3 && raw < 40) { gaps.push(raw); if (gaps.length > 90) { gaps.sort((a, b) => a - b); const f = 1000 / gaps[45]; hz = Math.max(hz, [60, 75, 90, 100, 120, 144, 165, 180, 240].reduce((a, b) => Math.abs(b - f) < Math.abs(a - f) ? b : a)); gaps.length = 0; } } }
-function setRung(i) { rung = clamp(i, 0, LADDER.length - 1); const [p, ao] = LADDER[rung]; if (aoPass) aoPass.enabled = !!ao; if (p !== pxScale) { pxScale = p; resize(); } }
+function setRung(i) { rung = clamp(i, 0, LADDER.length - 1); const [p, ao] = LADDER[rung]; if (aoPass) aoPass.enabled = !!ao; if (p !== pxScale) { pxScale = p; resize(); } finalPass?.uniforms.sharp.value.set(.45 + (1 - p) * 2.2, .05 + (1 - p) * .15); }   // a softer picture is sharpened harder, so the step down is hard to see
 function govern(raw, dt) {
   if (raw > 200 || document.hidden) return; rate(raw); avg = mix(avg, raw, .05); if (G.t < 1.5 || QUERY.has('fixed')) return; settle -= dt; if (settle > 0) return;
   const goal = 1000 / Math.min(hz, WEAK || PL.length ? 120 : 60), low = PL.length ? 5 : WEAK ? 4 : 2;   // one player on a real graphics card keeps the shading and most of the sharpness, and only gives any up below about 50 frames a second

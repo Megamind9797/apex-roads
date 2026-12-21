@@ -63,7 +63,7 @@ export class Driver {
     this.st = 0; this.lean = this.nod = this.turn = 0; this.side = 1; this.shift = 0; this.gear = null; this.lever = V(-ex * .86, wy - .215, wz - .10); this.update(null, 0, 0);
   }
   place(side) { this.side = side; this.root.position.x = this.ex * side; this.lever.x = -this.ex * side * .86; this.update(null, 0, 0); }
-  view(inside) { this.near = inside; this.body.visible = this.rim.visible = !inside; this.fill.value = this.dark ? (inside ? .10 : .03) : inside ? .55 : .12; }
+  view(inside) { this.near = inside; this.body.visible = this.rim.visible = !inside; this.fill.value = this.dark ? (inside ? .05 : .03) : inside ? .09 : .12; }
   night(on) { this.dark = on; for (const m of this.mats) m.envMapIntensity = m.userData.e * (on ? .25 : 1); }
   // steer: -1 to 1; v: the car (its forces move the body); stick: changes gear by hand
   update(v, steer, dt, stick = false, hit = 0) {

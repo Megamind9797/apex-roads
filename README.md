@@ -33,6 +33,12 @@ Arrows or WASD drive, Space handbrake, Q/E shift, Shift clutch, C camera, R rese
 
 It needs a host that runs Node.js with WebSockets; a static file host will not link the phone. `Dockerfile` and `render.yaml` are ready. Behind a web host the QR code uses the public address by itself, and there is no phone warning.
 
+## Who played
+
+Before their first drive, each player types a name (the box tells them the game's owner will see it). To see who played, open `/players/` followed by the private key, on the same address as the game. The list shows each name with the time, car and route. It stores no addresses or other details.
+
+The key is never saved in this repository. On your own PC it is in `players.key`. On a web host, add a setting named `PLAYERS_KEY` with a secret word of your own; the page works only once it is set. Every drive is also written to the host's log as a line starting with `Player:`, so the host's log page shows who played even without the key. On a free web host the list on the page starts again whenever the server restarts or sleeps.
+
 ## Credits
 
 Every maker and licence is listed in [public/credits.html](public/credits.html), also linked from the menu.

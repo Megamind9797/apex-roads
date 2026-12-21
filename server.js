@@ -5,6 +5,7 @@ const { WebSocketServer } = require('ws');
 const QRCode = require('qrcode');
 const selfsigned = require('selfsigned');
 const multi = require('./rooms.js');
+const players = require('./players.js');
 
 const PORT = +process.env.PORT || 3000, SPORT = PORT + 443;
 const HOSTED = !!(process.env.HOSTED || process.env.RENDER);
@@ -42,6 +43,8 @@ async function handler(req, res) {
   const url = new URL(req.url, 'http://x');
   let p;
   try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400).end(); return; }
+  if (p === '/api/played') return players.record(req, res);
+  if (p.startsWith('/players/')) return players.page(req, res, p.slice(9));
   if (p === '/api/pair') {
     const room = (url.searchParams.get('room') || '').replace(/[^A-Z0-9]/g, '').slice(0, 8);
     const out = [], pub = publicHost(req);

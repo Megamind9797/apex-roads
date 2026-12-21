@@ -2,3 +2,5 @@ node_modules
 .cert.json
 .claude
 .play
+data/
+players.key
