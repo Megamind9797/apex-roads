@@ -41,6 +41,8 @@ The key is never saved in this repository. On your own PC it is in `players.key`
 
 ## Credits
 
+Apex Roads was created by Tushar Lalit Nemade.
+
 Every maker and licence is listed in [public/credits.html](public/credits.html), also linked from the menu.
 
 Car brand names belong to their owners. This is a personal project with no link to them; publishing it with real brand names may need permission.
