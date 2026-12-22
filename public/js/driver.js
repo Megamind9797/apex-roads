@@ -41,8 +41,9 @@ const visor = () => { const v = [], ix = [], n = 24, m = 8; for (let j = 0; j <=
 const AN = 16, AM = 30;   // rings round and along each sleeve
 export class Driver {
   // ex, ey, ez: where the eyes are; wy, wz: centre of the steering wheel (car's own space, +z forward)
-  constructor({ ex, ey, ez, wy, wz, accent = '#c8102e' }) {
-    const R = this.root = new THREE.Group(); R.position.x = ex; this.ex = ex; this.o = { ey, ez, wy, wz };
+  // tilt: how far the wheel leans; wr: from its middle to the middle of the rim; own: the car's own wheel, to be turned instead of the drawn one
+  constructor({ ex, ey, ez, wy, wz, accent = '#c8102e', tilt = .40, wr = WR, own = null }) {
+    const R = this.root = new THREE.Group(); R.position.x = ex; this.ex = ex; this.o = { ey, ez, wy, wz }; this.wr = wr; this.own = own;
     const std = o => new THREE.MeshStandardMaterial({ envMapIntensity: .75, side: THREE.DoubleSide, vertexColors: true, ...o }), suit = std({ roughness: .86, bumpMap: weave(), bumpScale: 1.6 }), glove = std({ roughness: .62, bumpMap: weave(), bumpScale: .7 }), shell = std({ roughness: .16 }), glass = new THREE.MeshStandardMaterial({ color: '#07090c', roughness: .05, metalness: .55, envMapIntensity: 1.3, side: 2 }); this.mats = [suit, glove, shell, glass]; this.fill = { value: .06 }; this.dark = false; for (const m of [suit, glove]) { m.onBeforeCompile = s => { s.uniforms.fill = this.fill; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float fill;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*fill*(.6+.4*normalize(normal).y);'); }; m.customProgramCacheKey = () => 'driver'; } this.mats.forEach(m => m.userData.e = m.envMapIntensity);
     const add = (g, m, to = R) => { const o = new THREE.Mesh(g, m); o.userData.cabin = 1; o.castShadow = o.receiveShadow = false; noMirror(o); to.add(o); return o; };
     const base = '#2b3a55', dark = '#15181e', X = V(1, 0, 0);
@@ -54,26 +55,26 @@ export class Driver {
     L.push(sweep([[b(-.13, .10, .120), .022, .004], [b(0, .085, .134), .03, .008], [b(.13, .10, .120), .022, .004]], V(0, 1, 0), '#0b0c0e', { n: 8 })); this.chest = add(mergeGeometries(L), suit, B);
     const H = this.head = new THREE.Group(); H.position.set(0, .715, .13); B.add(H); add(helmet(accent), shell, H); add(visor(), glass, H);
     // wheel seen from outside; the cabin brings its own
-    const W = this.wheel = new THREE.Group(); W.position.set(0, wy, wz); W.rotation.x = .40; R.add(W); const S = this.spin = new THREE.Group(); W.add(S);
+    const W = this.wheel = new THREE.Group(); W.position.set(0, wy, wz); W.rotation.x = tilt; R.add(W); const S = this.spin = new THREE.Group(); W.add(S);
     const paint = (g, c) => { const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.index ? g : g; };
     this.rim = add(mergeGeometries([paint(new THREE.TorusGeometry(WR, .0165, 10, 48), '#101113'), paint(new THREE.BoxGeometry(.33, .045, .013), '#1b1d21'), paint(new THREE.BoxGeometry(.034, .17, .013).translate(0, -.085, 0), '#1b1d21'), paint(new THREE.CylinderGeometry(.052, .058, .03, 24).rotateX(Math.PI / 2), '#15171a'), paint(new THREE.TorusGeometry(WR, .0172, 10, 4, .07).rotateZ(Math.PI / 2 - .035), '#d9b400')]), glove, S);
     this.arms = [1, -1].map(q => { const h = add(hand(q, accent), glove), g = new THREE.BufferGeometry(), n = (AM + 1) * (AN + 1), c = [], uv = [], ix = [], k = new THREE.Color(); for (let i = 0; i <= AM; i++) for (let j = 0; j <= AN; j++) { const t = i / AM, u = j / AN; k.set(t > .955 ? dark : Math.abs(u - .5) < .10 ? accent : Math.abs(u - .5) < .135 ? '#e8eaed' : t > .05 && t < .075 ? '#e8eaed' : base); c.push(k.r, k.g, k.b); uv.push(u * 4, t * 13); if (i < AM && j < AN) { const a = i * (AN + 1) + j; ix.push(a, a + 1, a + AN + 1, a + 1, a + AN + 2, a + AN + 1); } }
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
       const sl = add(g, suit); sl.frustumCulled = false; return { q, h, g, go: 0 }; });
-    this.st = 0; this.lean = this.nod = this.turn = 0; this.side = 1; this.shift = 0; this.gear = null; this.lever = V(-ex * .86, wy - .215, wz - .10); this.update(null, 0, 0);
+    this.rim.visible = !own; this.st = 0; this.lean = this.nod = this.turn = 0; this.side = 1; this.shift = 0; this.gear = null; this.lever = V(-ex * .86, wy - .215, wz - .10); this.update(null, 0, 0);
   }
   place(side) { this.side = side; this.root.position.x = this.ex * side; this.lever.x = -this.ex * side * .86; this.update(null, 0, 0); }
-  view(inside) { this.near = inside; this.body.visible = this.rim.visible = !inside; this.fill.value = this.dark ? (inside ? .05 : .03) : inside ? .09 : .12; }
+  view(inside) { this.near = inside; this.body.visible = !inside; this.rim.visible = !inside && !this.own; this.fill.value = this.dark ? (inside ? .05 : .03) : inside ? .09 : .12; }
   night(on) { this.dark = on; for (const m of this.mats) m.envMapIntensity = m.userData.e * (on ? .25 : 1); }
   // steer: -1 to 1; v: the car (its forces move the body); stick: changes gear by hand
   update(v, steer, dt, stick = false, hit = 0) {
     this.n = (this.n || 0) + 1; const { ey, ez, wy, wz } = this.o, t = performance.now() / 1000, ax = v ? clamp(v.accX, -14, 12) : 0, ay = v ? clamp(v.accY, -16, 16) : 0;
     this.st = dt ? damp(this.st, steer, 16, dt) : steer; this.lean = damp(this.lean, ay * .0065, 6, dt); this.nod = damp(this.nod, -ax * .0075 + hit * .35, hit > .1 ? 22 : 7, dt); this.turn = damp(this.turn, steer * .42, 5, dt);
     const buzz = v ? Math.min(1, Math.abs(v.vx) / 50) * .0012 : 0, B = this.body, ang = this.st * 2.1; B.rotation.set(-.06 + this.nod * .5, 0, this.lean * .6); B.position.y = ey - .70 + Math.sin(t * 1.5) * .0012 + Math.sin(t * 61) * buzz;
-    this.head.rotation.set(this.nod * .9 + .02, -this.turn, this.lean * 1.1 + this.turn * .12, 'YXZ'); this.spin.rotation.z = ang;
+    this.head.rotation.set(this.nod * .9 + .02, -this.turn, this.lean * 1.1 + this.turn * .12, 'YXZ'); this.spin.rotation.z = ang; if (this.own) this.own.rotation.z = ang;
     if (v) { if (this.gear !== null && v.gear !== this.gear && stick) this.shift = .55; this.gear = v.gear; } this.shift = Math.max(0, this.shift - dt);
     this.root.updateMatrix(); B.updateMatrix(); this.wheel.updateMatrix(); this.spin.updateMatrix(); const turn = 1.05 * Math.tanh(ang / 1.05); M.multiplyMatrices(this.wheel.matrix, M2.makeRotationZ(turn));   // on big turns the rim slides through the hands
-    for (const a of this.arms) { const q = a.q; pos.set(q * WR, 0, 0).applyMatrix4(M); quat.setFromRotationMatrix(M); E.set(0, 0, -turn * .22); quat.multiply(qa.setFromEuler(E));   // the wrist gives a little, so the hand never looks glued on
+    for (const a of this.arms) { const q = a.q; pos.set(q * this.wr, 0, 0).applyMatrix4(M); quat.setFromRotationMatrix(M); E.set(0, 0, -turn * .22); quat.multiply(qa.setFromEuler(E));   // the wrist gives a little, so the hand never looks glued on
       const reach = q === -this.side ? 1 : 0; a.go = damp(a.go, reach && this.shift > 0 ? 1 : 0, 13, dt || .001); if (a.go > .002) { const k = a.go, mid = Math.sin(this.shift / .55 * Math.PI) * .03; p2.copy(this.lever); p2.z += mid; pos.lerp(p2, k); pos.y += Math.sin(k * Math.PI) * .03; quat.slerp(qa.setFromEuler(E.set(1.15, 0, q * .5)), k); }
       a.h.position.copy(pos); a.h.quaternion.copy(quat); wrist.set(q * WRIST[0], WRIST[1], WRIST[2]).applyQuaternion(quat).add(pos); fore.set(q * .057, -.020, -.060).applyQuaternion(quat).add(pos).sub(wrist).normalize();
       sh.set(q * .178, .425, .012).applyMatrix4(B.matrix); if (!v || this.near || (this.n + q) % 6 === 0) this.sleeve(a, sh, wrist, fore); }

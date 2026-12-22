@@ -22,7 +22,7 @@ If the phone page does not open, Windows Firewall is probably blocking it. Allow
 
 ## Keyboard
 
-Arrows or WASD drive, Q/E shift, Shift clutch, C camera, R reset, Esc menu. A gamepad works too.
+Arrows or WASD drive, Q/E shift, Shift clutch, C camera, O opens and closes the roof of the open cars, R reset, Esc menu. A gamepad works too.
 
 **Drift and U-turn:** brake while you steer hard. A short press on the brake starts a drift: then keep the gas down, and the steering sets how far the car slides. Keep braking at town speed and the car turns right round.
 
