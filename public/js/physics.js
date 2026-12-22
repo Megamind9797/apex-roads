@@ -1,6 +1,8 @@
-// Vehicle model: engine + clutch + gearbox feeding a two-axle tyre model with load transfer.
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const RAD = Math.PI * 2 / 60, G = 9.81;
+// Vehicle model: engine + clutch + gearbox feeding a two-axle tyre model with load transfer, plus the help a good driver's hands and feet would give (inp.arcade).
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, ease = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const RAD = Math.PI * 2 / 60, G = 9.81, PI = Math.PI;
+const SH = 1.42, BF = 9.2, BR = 11.2, LOCK = .74;                       // tyre curve, and the most the front wheels turn (rad)
+const slip = (share, B) => Math.tan(Math.asin(Math.min(share, .985)) / SH) / B;   // how far a tyre has to slip to give this share of its side grip
 
 export class Vehicle {
   constructor(spec) {
@@ -29,7 +31,7 @@ export class Vehicle {
   }
   reset(x, z, yaw) {
     Object.assign(this, { x, z, yaw, vx: 0, vy: 0, r: 0, rpm: this.idle, gear: this.trans === 'manual' && !this.ev ? 0 : 1, sel: 1, shiftT: 0, hold: 0, stalled: false, starting: 0, arcR: false,
-      ax: 0, ay: 0, accX: 0, accY: 0, slipR: 0, slipF: 0, spin: 0, load: 0, steer: 0, cut: 0, skid: 0, brakeOn: 0 });
+      ax: 0, ay: 0, accX: 0, accY: 0, slipR: 0, slipF: 0, spin: 0, load: 0, steer: 0, cut: 0, skid: 0, brakeOn: 0, u: 0, slide: 0, over: 0, cap: 0, loose: 0, hands: 0, spun: 0, round: 0, big: 0 });
   }
   ratio(g = this.gear) { return g === 0 ? 0 : g < 0 ? this.rev : this.ratios[g]; }
   torqueAt(rpm) { // full-throttle Nm, fitted to the car's peak torque and power
@@ -74,14 +76,26 @@ export class Vehicle {
       }
     }
     this.shiftT = Math.max(0, this.shiftT - dt); this.starting = Math.max(0, this.starting - dt);
-    // steering lock shrinks with speed so a small phone tilt stays controllable at 250 km/h
-    const v = Math.abs(this.vx), lock = 0.56 / (1 + v * v / 260) + 0.028;
-    const beta = v > 5 ? Math.atan2(this.vy, v) : 0;
-    const help = Math.abs(beta) > 0.05 && this.vx > 0 ? clamp(beta * 0.8, -0.3, 0.3) * clamp((v - 5) / 10, 0, 1) : 0;   // light counter-steer help
-    const tgt = -Math.sign(inp.steer) * Math.pow(Math.abs(inp.steer), 1.25) * lock + help;
-    this.steer += clamp(tgt - this.steer, -3.2 * dt, 3.2 * dt);
-
-    const mu = s.grip * env.grip, df = s.df || 0;
+    const v = Math.abs(this.vx), V = Math.hypot(this.vx, this.vy), mu = s.grip * env.grip, df = s.df || 0, arc = !!inp.arcade && this.gear >= 0, hand = inp.hand > .3 ? 1 : 0;
+    // --- steering. The wheel asks for a share of the grip the tyres have right now, so a full turn is a full turn at 40 km/h and at 240.
+    const u0 = -Math.sign(inp.steer) * Math.pow(Math.abs(inp.steer), arc ? 1.05 : 1.25);
+    this.u += (u0 - this.u) * (1 - Math.exp(-dt * 15));
+    const u = this.u, au = Math.min(1, Math.abs(u)), us = Math.sign(u), gl = arc ? 1.22 + .38 * clamp((V - 14) / 40, 0, 1) : 1, cap = this.cap || mu * gl * G;
+    const rMax = Math.min(V * Math.tan(LOCK) / s.L * 1.12, .97 * cap / Math.max(V, 1)), use = Math.min(.97, au * rMax * V / cap);
+    const psi0 = V > 2 ? -Math.atan2(this.vy, this.vx) : 0, out = Math.abs(psi0);   // how far the nose points into the bend, away from where the car is going
+    // sliding: 0 = tyres hold, 1 = drifting. The handbrake starts it, gas and steering keep it going, letting go of either ends it.
+    { let to = 0, q = .28; if (arc && V > (hand || this.round > 0 ? .3 : 3)) { if ((hand && (au > .12 || out > .15)) || this.round > 0) { to = 1; q = .06; } else if (this.slide > .25 && gas > .2 && au > .12 && out < 1.9) { to = 1; q = .12; } else if (s.drive === 'rwd' && this.over > 1.03 && gas > .85 && au > .72 && V < 21) { to = 1; q = .5; } }
+      this.slide += (to - this.slide) * (1 - Math.exp(-dt / q)); if (this.slide < .004) this.slide = 0; }
+    // a handbrake turn past sideways is a U-turn: it finishes at half a turn by itself and holds that line until the car pulls away
+    if (hand && arc && Math.abs(this.spun) > 1.7) this.round = 1.6; else this.round = Math.max(0, this.round - dt); if (!arc || (!hand && ((this.vx > 2.5 && out < .5) || (this.spun * u < -.3 && this.round < 1.3)))) this.round = 0;
+    if (!this.round && !hand) this.spun = 0; const swing = arc && (hand || this.round > 0); this.big = hand ? 1 : this.slide > 0 ? this.big : 0;
+    const D = this.slide, tail = Math.max(D, out < 1.7 ? ease(out, .12, .26) : 0), full = ease(au, .45, 1) * ease(V, 2.5, 8);
+    let open;
+    if (arc) open = clamp(us * (Math.atan(s.L * au * rMax / Math.max(V, .6)) + slip(use, BF) - .6 * slip(use, BR)), -LOCK, LOCK);
+    else { const lock = 0.56 / (1 + v * v / 260) + 0.028, beta = v > 5 ? Math.atan2(this.vy, v) : 0; open = u * lock + (Math.abs(beta) > 0.05 && this.vx > 0 ? clamp(beta * 0.8, -0.3, 0.3) * clamp((v - 5) / 10, 0, 1) : 0); }
+    const pull = arc ? mix(1, clamp((mix(6.9, 8.8, D) - V) / 2, 0, 1), ease(au, .6, .95) * (1 - ease(V, 11, 16))) : 1;   // full lock at walking pace: hold back, so the car comes round instead of running wide
+    this.loose = Math.max(0, this.loose - dt); const grab = arc ? (1 - .85 * clamp(this.loose / .35, 0, 1)) * (swing ? ease(V, .2, 1) : ease(V, 2, 6)) : 0;
+    let caps = 0, ovr = 0;
     let slipR = 0, slipF = 0, axs = 0, ays = 0;
     for (let i = 0; i < N; i++) {
       const vx = this.vx, vy = this.vy, dir = Math.sign(vx) || 1, av = Math.abs(vx);
@@ -111,32 +125,46 @@ export class Vehicle {
       }
       // --- longitudinal forces
       const Fd = Tc * k * 0.9 / s.rw, share = s.drive === 'awd' ? 0.36 : s.drive === 'fwd' ? 1 : 0;
-      const Cf = mu * Fzf, Cr = mu * Fzr, lim = (F, C) => Math.abs(F) > C ? Math.sign(F) * C * (inp.tc ? 0.96 : 0.82) : F;
-      const over = Math.max(Math.abs(Fd * (1 - share)) / Cr, Math.abs(Fd * share) / Cf);
+      const Cf = mu * Fzf, Cr = mu * Fzr, tc = inp.tc ? 0.96 : 0.82;
+      const lim = (F, C, k) => clamp(F * pull, -C * k, C * k), kf = arc ? mix(tc, .14, full) : tc, kr = arc ? mix(Math.min(mix(tc, .20, full), mix(tc, .50, ease(out, .035, .10))), .70, D) : tc;   // a car that is turning hard keeps its grip for the turn
+      const over = Math.max(Math.abs(Fd * (1 - share)) / Cr, Math.abs(Fd * share) / Cf); ovr = Math.max(ovr, Math.abs(Fd * (1 - share)) / Cr);
       this.spin += ((over > 1.02 ? clamp((over - 1) * 1.6, 0, 1) : 0) - this.spin) * Math.min(1, h * 10);
       const hold = clamp(av / 0.4, 0, 1) * dir, FB = brake * 1.14 * mu * W;                         // ABS-limited
-      let Fxf = lim(Fd * share, Cf) - Math.min(FB * 0.62, Cf * 0.96) * hold, Fxr = lim(Fd * (1 - share), Cr) - Math.min(FB * 0.38, Cr * 0.9) * hold;
+      const kb = arc ? 1 - .48 * Math.min(1, au * 1.6) : 1;                                              // brake and turn at the same time
+      let Fxf = lim(Fd * share, Cf, kf) - Math.min(FB * 0.62, Cf * 0.96 * kb) * hold, Fxr = lim(Fd * (1 - share), Cr, kr) - Math.min(FB * 0.38, Cr * 0.9 * kb) * hold;
       Fxr -= inp.hand * 0.75 * Cr * hold;
       // --- lateral tyre forces
-      const d = this.steer, den = Math.max(av, 2.5), sd = Math.sin(d), cd = Math.cos(d);
-      const af = Math.atan2(vy + this.a * this.r, den) - d * dir, ar = Math.atan2(vy - this.b * this.r, den);
+      const den = Math.max(av, 2.5), bf = Math.atan2(vy + this.a * this.r, den);
+      { const to = arc && tail > 0 ? clamp(mix(open, bf * dir + us * slip(au * .97, BF), tail), -LOCK, LOCK) : open, q = (arc ? 6.5 : 3.2) * h; this.steer += clamp(to - this.steer, -q, q); }   // when the tail is out the front wheels point where the car is going
+      const d = this.steer, sd = Math.sin(d), cd = Math.cos(d), af = bf - d * dir, ar = Math.atan2(vy - this.b * this.r, den);
       const left = (Fx, C) => Math.sqrt(1 - clamp(Fx / C, -0.97, 0.97) ** 2);
-      const Fyf = -Cf * left(Fxf, Cf) * Math.sin(1.42 * Math.atan(9.2 * af));
-      const Fyr = -Cr * left(Fxr, Cr) * (inp.hand > 0.3 ? 0.55 : 1) * Math.sin(1.42 * Math.atan(11.2 * ar));
-      const res = (0.012 + env.rough * 0.05) * s.mass * G * clamp(vx / 0.5, -1, 1) + this.drag * vx * av;
-      const ax = (Fxf * cd - Fyf * sd + Fxr - res) / s.mass - env.slope * G, fy = Fyf * cd + Fxf * sd, ay = (fy + Fyr) / s.mass;
-      this.vx += (ax + this.r * vy) * h; this.vy += (ay - this.r * vx) * h; this.r += (this.a * fy - this.b * Fyr) / this.Iz * h;
+      const Yf = Cf * gl * left(Fxf, Cf) * (hand && arc ? 1 - .25 * D : 1), Yr = Cr * gl * left(Fxr, Cr) * (hand ? 0.55 : arc ? 1.04 - .12 * D : 1); caps += (Yf + Yr) / s.mass;   // side force each axle can still give
+      const Fyf = -Yf * Math.sin(SH * Math.atan(BF * af)), Fyr = -Yr * Math.sin(SH * Math.atan(BR * ar));
+      const res = (0.012 + env.rough * 0.05 + (arc ? mu * ease(au, .8, 1) * (1 - D) * (.13 * clamp((av - 8) / 6, 0, 1) + .32 * clamp((av - 7.2) / 1.6, 0, 1) * (1 - ease(av, 11, 15))) : 0)) * s.mass * G * clamp(vx / 0.5, -1, 1) + this.drag * vx * av;
+      const slow = clamp(1 - Math.hypot(vx, vy) / 4, 0, 1), ax = (Fxf * cd - Fyf * sd * (1 - slow) + Fxr - res) / s.mass - env.slope * G, fy = Fyf * cd + Fxf * sd, ay = (fy + Fyr) / s.mass;
+      this.vx += (ax + this.r * vy) * h; this.vy += (ay - this.r * vx) * h; this.r += (this.a * fy - this.b * Fyr) / this.Iz * h * (1 - .75 * D * (grab > .5 ? 1 : 0));
       if ((brake > 0.05 || inp.hand > 0.3) && Math.abs(this.vx) < 0.3 && gas < 0.05) this.vx = 0;
       // roll on rails when nearly stopped: tyre slip angles are undefined there
-      const lo = clamp(1 - av / 4, 0, 1);
+      if (grab > 0) { // steady hands: turn as fast as asked, never spin, and in a drift let the wheel set the angle
+        const Vn = Math.hypot(this.vx, this.vy) || 1, path = (ay * this.vx - ax * this.vy) / (Vn * Vn), psi = -Math.atan2(this.vy, this.vx), away = Math.abs(psi);
+        const safe = .11, most = mix(PI, 1.0, ease(Vn, 17, 28)), room = clamp((PI + .06 - Math.abs(this.spun)) / .55, 0, 1);
+        let to = clamp(u * rMax - 5 * Math.sign(psi) * Math.max(0, away - .04) * (1 - ease(au, 0, .4)), path + 4 * (-safe - psi), path + 4 * (safe - psi));
+        const back = this.round > 0 && this.spun * u > -.3 ? Math.sign(this.spun) * Math.max(au, .8) : u;
+        if (swing) to = mix(to, clamp(back * Math.min(2.9, 56 / Vn) * (this.spun * back >= 0 ? room : 1), path + 4 * (-most - psi), path + 4 * (most - psi)), D);   // handbrake: swing round, and stop at half a turn
+        else if (away > 1.25 && u * psi > -.1) to = path + 3.4 * (Math.sign(psi) * PI - psi);                 // most of the way round: finish the half turn
+        else to = mix(to, path + 3.4 * (us * Math.pow(au, .6) * mix(.78, .50, ease(Vn, 14, 50)) * (this.big ? 1 : .62) - psi), D);
+        this.r += (to - this.r) * Math.min(1, h * (this.round > 0 && !hand ? 14 : mix(6, 8, D))) * grab;
+      }
+      const lo = clamp(1 - Math.hypot(this.vx, this.vy) / (swing ? 1 : 4), 0, 1);
       if (lo > 0) { const rk = this.vx * Math.tan(d) / s.L, t = lo * Math.min(1, h * 30); this.r += (rk - this.r) * t; this.vy += (rk * this.b - this.vy) * t; }
       this.r *= 1 - h * 0.35;
       const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
-      this.x += (this.vx * sn + this.vy * cs) * h; this.z += (this.vx * cs - this.vy * sn) * h; this.yaw += this.r * h;
+      this.x += (this.vx * sn + this.vy * cs) * h; this.z += (this.vx * cs - this.vy * sn) * h; this.yaw += this.r * h; if (swing) this.spun += this.r * h;
       this.ax += (ax - this.ax) * Math.min(1, h * 12); axs += ax; ays += ay;
       if (av > 3) { slipF = Math.max(slipF, Math.abs(af)); slipR = Math.max(slipR, Math.abs(ar)); }
     }
-    this.slipF = slipF; this.slipR = slipR; this.accX = axs / N; this.accY = ays / N;
+    this.slipF = slipF; this.slipR = slipR; this.accX = axs / N; this.accY = ays / N; this.over = ovr; this.cap = caps / N;
+    this.hands = clamp(mix(-u, -this.steer / .55, tail), -1, 1);                                           // where the driver holds the wheel: -1 left .. 1 right
     this.load = this.stalled ? 0 : gas; this.brakeOn = brake;
     this.skid = clamp(Math.max((slipF - 0.14) * 5, (slipR - 0.12) * 6, this.spin * 0.9, brake > 0.92 && v > 6 ? 0.25 : 0, inp.hand > 0.3 && v > 4 ? 0.8 : 0), 0, 1);
   }

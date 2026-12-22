@@ -28,7 +28,7 @@ button:active,button.on{background:var(--ink);color:#111;border-color:var(--ink)
 .ped{flex:1;position:relative;border-radius:14px;border:1px solid var(--line);background:repeating-linear-gradient(0deg,#2a3037 0 10px,#1f242a 10px 20px);overflow:hidden;touch-action:none;min-width:0}
 .ped i{position:absolute;inset:0;transform-origin:0 100%;transform:scaleY(0);opacity:.85}
 .ped b{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:18px;letter-spacing:.04em;text-shadow:0 1px 3px #000}
-#gas{flex:1.2}#gas i{background:var(--ok)}#brk i{background:var(--hot)}#clu i{background:#5aa7ff}
+#gas{flex:1.2}#gas i{background:var(--ok)}#brk i{background:var(--hot)}#clu i{background:#5aa7ff}#dri i{background:var(--am)}#L .ped{flex:.62}#R #dri{flex:.8}
 #gate{width:100%;height:100%;touch-action:none}
 #pad{display:flex;flex-direction:column;gap:10px;width:100%;height:100%}#pad button{flex:1;font-size:30px;font-weight:700}
 #gearBig{font-size:54px;font-weight:700;text-align:center;line-height:1}
@@ -43,7 +43,8 @@ button:active,button.on{background:var(--ink);color:#111;border-color:var(--ink)
 #pl{color:#10141b;border-radius:6px;padding:4px 10px;font-size:18px}#note{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#14171b;color:#ffd08a;padding:10px 16px;border-radius:8px;z-index:6;text-align:center}
 #bar button{white-space:nowrap}.seg{flex:none}
 @media(max-width:820px){#bar{font-size:14px;gap:5px}.seg button,#bar>button{padding:0 6px}#dash{min-width:60px;font-size:24px}}
-@media(max-width:740px){#bar{font-size:12.5px;gap:4px}.seg button,#bar>button{padding:0 4.5px}#dash{min-width:50px;font-size:21px}#dash small{font-size:10px}#bar .sp{display:none}#bar>button{flex:1 0 auto}}
+@media(max-width:740px){.ped b{font-size:14px;letter-spacing:0}#bar{font-size:12.5px;gap:4px}.seg button,#bar>button{padding:0 4.5px}#dash{min-width:50px;font-size:21px}#dash small{font-size:10px}#bar .sp{display:none}#bar>button{flex:1 0 auto}}
+@media(max-width:600px){.ped b{font-size:11.5px}#bar{font-size:11px;gap:3px}.seg button,#bar>button{padding:0 3px}#dash{min-width:44px;font-size:18px}}
 </style></head><body>
 <div id="app">
  <div id="bar">
@@ -55,6 +56,7 @@ button:active,button.on{background:var(--ink);color:#111;border-color:var(--ink)
  <div id="rpm"><i></i></div>
  <div id="main">
   <div id="L">
+   <div class="ped" id="dri"><i></i><b>DRIFT</b></div>
    <div id="wheelBox"><div id="rig"><canvas id="shade"></canvas><canvas id="wheel"></canvas><canvas id="shine"></canvas><i class="grip" id="gripL"></i><i class="grip" id="gripR"></i></div><button id="cal">Set straight ahead</button></div>
   </div>
   <div id="C"></div>
@@ -68,14 +70,14 @@ button:active,button.on{background:var(--ink);color:#111;border-color:var(--ink)
  <div class="row"><button data-k="trackPrev">&#9664;</button><span id="mTrack"></span><button data-k="trackNext">&#9654;</button></div>
  <button class="go" data-k="go">Drive</button><button class="vibBtn" style="padding:10px 18px" aria-pressed="true">Vibrate on</button></div>
 <div class="ov" id="wait" hidden><h1>Looking for the game</h1><p>Keep the game open on your PC, with both devices on the same Wi-Fi.</p></div>
-<div class="ov" id="hello"><h1>Your phone is the car</h1><p>Hold it sideways like a steering wheel. Gas and brake are under your right thumb.</p><button class="go" id="startBtn">Start</button></div>
+<div class="ov" id="hello"><h1>Your phone is the car</h1><p>Hold it sideways like a steering wheel. Gas and brake are under your right thumb. Hold DRIFT and steer to slide, or to turn right round.</p><button class="go" id="startBtn">Start</button></div>
 <div class="ov" id="rot"><h1>Turn your phone sideways</h1><p>If the screen does not turn, switch off rotation lock.</p></div>
 <script>
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const room=new URLSearchParams(location.search).get('r')||'';
 const store={get(k,d){try{return localStorage.getItem(k)||d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 let steerMode=store.get('steer','tilt'),trans='auto',started=false,ws,peer=false,S={v:0,r:0,g:1,vib:0};
-const I={s:0,g:0,b:0,c:0};let last='';
+const I={s:0,g:0,b:0,c:0,h:0};let last='';
 const pid=store.get('pid','')||(()=>{const p=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>(b%36).toString(36)).join('');store.set('pid',p);return p})();
 const send=o=>ws&&ws.readyState===1&&ws.send(JSON.stringify(o));
 function toast(m,ms=3500){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),ms)}
@@ -114,7 +116,7 @@ function onTilt(e){
   const R=Math.PI/180,b=e.beta*R,g=e.gamma*R,a=((screen.orientation&&screen.orientation.angle)??window.orientation??0)*R;
   const ux=-Math.cos(b)*Math.sin(g),uy=Math.sin(b);            // world-up in phone axes
   raw=Math.asin(clamp(-(ux*Math.cos(a)-uy*Math.sin(a)),-1,1)); // roll of the screen about your line of sight
-  if(steerMode==='tilt'){let s=(raw-zero)/(38*R);s=Math.abs(s)<.025?0:s-Math.sign(s)*.025;I.s=clamp(s,-1,1);}
+  if(steerMode==='tilt'){let s=(raw-zero)/(32*R);s=Math.abs(s)<.025?0:s-Math.sign(s)*.025;I.s=clamp(s,-1,1);}
 }
 $('#cal').onpointerdown=e=>e.stopPropagation();$('#cal').onclick=()=>{zero=raw;toast('Straight ahead set',1200)};
 let wAng=0,shown=0,jolt=0,lockAt=0,midAt=0;const wb=$('#wheelBox'),rig=$('#rig'),held=new Map();
@@ -174,11 +176,11 @@ function drawShine(n){const x=$('#shine').getContext('2d');unit(x,n);x.lineWidth
 addEventListener('resize',()=>requestAnimationFrame(fitWheel));document.fonts?.ready.then(()=>{wheelPx=0;fitWheel()});
 
 /* pedals: the higher your thumb sits on the pedal, the harder you press */
-function pedal(el,key){let id=null;const i=el.querySelector('i');
-  const set=v=>{I[key]=v;i.style.transform=`scaleY(${v})`},val=e=>{const r=el.getBoundingClientRect();set(clamp(.2+.8*(r.bottom-e.clientY)/(r.height*.62),.2,1))};
+function pedal(el,key,full){let id=null;const i=el.querySelector('i');
+  const set=v=>{I[key]=v;i.style.transform=`scaleY(${v})`},val=e=>{if(full)return set(1);const r=el.getBoundingClientRect();set(clamp(.2+.8*(r.bottom-e.clientY)/(r.height*.62),.2,1))};
   el.onpointerdown=e=>{id=e.pointerId;el.setPointerCapture(id);val(e)};el.onpointermove=e=>{if(e.pointerId===id)val(e)};
   el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>{if(e.pointerId===id){id=null;set(0)}};return()=>{id=null;set(0)}}
-const rel=[pedal($('#gas'),'g'),pedal($('#brk'),'b'),pedal($('#clu'),'c')];
+const rel=[pedal($('#gas'),'g'),pedal($('#brk'),'b'),pedal($('#clu'),'c'),pedal($('#dri'),'h',true)];
 addEventListener('blur',()=>rel.forEach(f=>f()));
 
 /* gearbox */
@@ -216,8 +218,9 @@ function ui(){
   $$('#steerSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===steerMode));$$('#transSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===trans));
   $('#cal').hidden=steerMode!=='tilt';requestAnimationFrame(fitWheel);
   const man=trans==='manual',c=$('#clu');c.hidden=!man;
-  // tilt frees the left thumb, so the clutch goes there; otherwise it sits with the other pedals
-  if(steerMode==='tilt'&&man){if(c.parentNode.id!=='L')$('#L').prepend(c)}else if(c.parentNode.id!=='R')$('#R').prepend(c);
+  // tilt frees the left thumb, so drift and clutch go there; otherwise they sit with the other pedals
+  const L=$('#L'),R=$('#R'),tilt=steerMode==='tilt',d=$('#dri');if(tilt&&man){if(c.parentNode!==L)L.prepend(c)}else if(c.parentNode!==R)R.prepend(c);
+  if(tilt){if(d.parentNode!==L)L.insertBefore(d,wb)}else if(d.parentNode!==R)R.prepend(d);
   if(built!==trans){built=trans;buildC()}
   if(!dead)$('#wait').hidden=peer;$('#menu').hidden=!S.menu;
 }
@@ -233,7 +236,7 @@ function loop(){
   if(steerMode==='wheel'){if(!held.size)wAng*=.86;I.s=clamp(wAng/1.75,-1,1)}
   const aim=steerMode==='wheel'?wAng:I.s*1.75;shown+=(aim-shown)*(steerMode==='wheel'?.75:.4);jolt*=.86;const t=performance.now(),sh=S.menu||!started?0:S.vib*.010*Math.sin(t*.19)+jolt*Math.sin(t*.06);
   $('#wheel').style.transform=`rotate(${shown+sh}rad)`;$('#shade').style.transform=`translateY(2%) rotate(${shown+sh}rad)`;$('#rig').style.transform=jolt>.01?`translate(${Math.sin(t*.11)*jolt*40}px,${Math.cos(t*.09)*jolt*30}px)`:'';lights();
-  const m=`{"t":"i","s":${I.s.toFixed(3)},"g":${I.g.toFixed(2)},"b":${I.b.toFixed(2)},"c":${I.c.toFixed(2)}}`;
+  const m=`{"t":"i","s":${I.s.toFixed(3)},"g":${I.g.toFixed(2)},"b":${I.b.toFixed(2)},"c":${I.c.toFixed(2)},"h":${I.h}}`;
   if(started&&m!==last&&ws.readyState===1&&ws.bufferedAmount<2000){ws.send(m);last=m}requestAnimationFrame(loop)}
 $('#startBtn').onclick=async()=>{
   try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch{}
