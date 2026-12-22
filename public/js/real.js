@@ -55,7 +55,7 @@ function wardrobe(near, cab) { // one set of materials per car, so each has its 
   return { U, of };
 }
 let plateT; function plate() { // a number plate of the game's own
-  if (plateT) return plateT; const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#eceeee'; x.fillRect(0, 0, 512, 128); x.strokeStyle = '#1a1b1d'; x.lineWidth = 7; x.beginPath(); x.roundRect(7, 7, 498, 114, 12); x.stroke(); x.fillStyle = '#17181a'; x.font = '700 96px BC, Arial Narrow, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('APEX 911', 256, 70, 440);
+  if (plateT) return plateT; const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#eceeee'; x.fillRect(0, 0, 512, 128); x.strokeStyle = '#1a1b1d'; x.lineWidth = 7; x.beginPath(); x.roundRect(7, 7, 498, 114, 12); x.stroke(); x.fillStyle = '#17181a'; x.font = '700 96px BC, Arial Narrow, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('APEX 01', 256, 70, 440);
   plateT = new THREE.CanvasTexture(c); plateT.colorSpace = THREE.SRGBColorSpace; plateT.flipY = false; plateT.anisotropy = 8; return plateT;
 }
 const lampOf = (U, k) => ({ get emissiveIntensity() { return U[k].value; }, set emissiveIntensity(v) { U[k].value = v; }, emissive: BLACK.clone() });
