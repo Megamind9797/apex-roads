@@ -24,7 +24,7 @@ If the phone page does not open, Windows Firewall is probably blocking it. Allow
 
 Arrows or WASD drive, Q/E shift, Shift clutch, C camera, R reset, Esc menu. A gamepad works too.
 
-**Drift and U-turn:** hold Space (DRIFT on the phone) and steer. A short press starts a drift: keep the gas down and the steering sets how far the car slides. Hold it longer at town speed and the car turns right round.
+**Drift and U-turn:** brake while you steer hard. A short press on the brake starts a drift: then keep the gas down, and the steering sets how far the car slides. Keep braking at town speed and the car turns right round.
 
 ## Best graphics
 
