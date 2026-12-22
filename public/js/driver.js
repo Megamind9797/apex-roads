@@ -1,92 +1,135 @@
-// The person at the wheel: race suit, helmet, gloved hands that grip the rim, and arms that bend to follow it.
+// The person at the wheel: a real man with skin, hair and clothes. His hands hold the rim and follow it, his head looks into the corner,
+// and with the roof open the wind is in his hair.
 import * as THREE from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noMirror } from './fast.js';
+import { Body } from './pose.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, WR = .178;
 const damp = (a, b, k, dt) => mix(b, a, Math.exp(-k * dt));
-let cloth; function weave() { // fabric: fine threads with soft creases
-  if (cloth) return cloth; const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), im = x.createImageData(S, S);
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const t = (i + j) % 4 < 2 ? 14 : -14, n = Math.sin(i * .049 + Math.sin(j * .0736) * 2.2) * Math.sin(j * .0982 + Math.sin(i * .049) * 1.6) * 34, k = (j * S + i) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = 128 + t + n + (Math.random() - .5) * 16; im.data[k + 3] = 255; }
-  x.putImageData(im, 0, 0); cloth = new THREE.CanvasTexture(c); cloth.wrapS = cloth.wrapT = THREE.RepeatWrapping; return cloth;
-}
-// A soft tube through points: each ring is [centre, half width along `side`, half width across it]
-function sweep(rings, side, col, { n = 14, cap = true, pow = 1 } = {}) {
-  const p = [], uv = [], ix = [], cl = [], m = rings.length, T = V(), S = V(), U = V(), c = new THREE.Color(); let len = 0;
-  const ring = (o, a, b, i) => { T.subVectors(rings[Math.min(m - 1, i + 1)][0], rings[Math.max(0, i - 1)][0]).normalize(); S.copy(side).addScaledVector(T, -side.dot(T)).normalize(); U.crossVectors(T, S); for (let k = 0; k <= n; k++) { const t = k / n * Math.PI * 2, f = v => Math.sign(v) * Math.abs(v) ** pow, x = f(Math.cos(t)) * a, y = f(Math.sin(t)) * b; p.push(o.x + S.x * x + U.x * y, o.y + S.y * x + U.y * y, o.z + S.z * x + U.z * y); uv.push(k / n * 4, len * 22); c.set(typeof col === 'function' ? col(i / (m - 1), k / n) : col); cl.push(c.r, c.g, c.b); } };
-  const R = []; rings.forEach(([o, a, b = a], i) => { if (i) len += o.distanceTo(rings[i - 1][0]); if (cap && i === 0) { const d = V().subVectors(rings[0][0], rings[1][0]).normalize(); for (const q of [1, .75, .4]) R.push([o.clone().addScaledVector(d, Math.min(a, b) * q), a * Math.sqrt(1 - q * q) + 1e-4, b * Math.sqrt(1 - q * q) + 1e-4, 0]); } R.push([o, a, b, i]); if (cap && i === m - 1) { const d = V().subVectors(o, rings[i - 1][0]).normalize(); for (const q of [.4, .75, 1]) R.push([o.clone().addScaledVector(d, Math.min(a, b) * q), a * Math.sqrt(1 - q * q) + 1e-4, b * Math.sqrt(1 - q * q) + 1e-4, i]); } });
-  for (const r of R) ring(...r); for (let i = 0; i < R.length - 1; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k; ix.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setIndex(ix); g.computeVertexNormals(); weld(g, n); return g;
-}
-function weld(g, n) { const N = g.attributes.normal, A = N.array, w = (n + 1) * 3; for (let i = 0; i < A.length; i += w) { const e = i + n * 3, x = A[i] + A[e], y = A[i + 1] + A[e + 1], z = A[i + 2] + A[e + 2], l = Math.hypot(x, y, z) || 1; A[i] = A[e] = x / l; A[i + 1] = A[e + 1] = y / l; A[i + 2] = A[e + 2] = z / l; } }
-const smooth = (pts, n) => { const c = new THREE.CatmullRomCurve3(pts.map(p => p[0])), k = pts.length - 1; return Array.from({ length: n + 1 }, (_, i) => { const t = i / n * k, a = Math.min(k - 1, Math.floor(t)), f = t - a, s = f * f * (3 - 2 * f); return [c.getPoint(i / n), mix(pts[a][1], pts[a + 1][1], s), mix(pts[a][2] ?? pts[a][1], pts[a + 1][2] ?? pts[a + 1][1], s)]; }); };
 
-const WRIST = [.056, -.026, -.092];
-function hand(q, accent) { // closed round the rim at 9 or 3 o'clock; the rim runs along y through the origin
-  const L = [], at = (phi, r, y) => { const a = phi * Math.PI / 180; return V(q * Math.cos(a) * r, y, Math.sin(a) * r); }, G = '#2c3037', Y = V(0, 1, 0);
-  for (let k = 0; k < 4; k++) { const y = .031 - k * .0208, end = [212, 222, 216, 196][k], fat = [.0098, .0102, .0098, .0086][k], R = []; for (let i = 0; i <= 16; i++) { const t = i / 16, phi = mix(-16, end, t), r = mix(.048, .0265, Math.min(1, t * 2.2) ** .7), kn = Math.exp(-(((t - .04) / .07) ** 2)) * .0028 + Math.exp(-(((t - .40) / .06) ** 2)) * .0012 + Math.exp(-(((t - .70) / .05) ** 2)) * .0008; R.push([at(phi, r, y - (k - 1.5) * .0012 * (1 - t)), fat * mix(1, .84, t) + kn]); } L.push(sweep(R, Y, (t) => t < .16 ? accent : t > .36 && t < .44 ? '#15171b' : G, { n: 10 })); }
-  { const R = smooth([[at(-58, .050, -.020), .016, .014], [at(-74, .046, .006), .0145, .0135], [at(-102, .034, .030), .0118], [at(-122, .0285, .050), .0108], [at(-132, .0275, .066), .0090]], 12); L.push(sweep(R, Y, G, { n: 10 })); } // thumb along the rim
-  { const R = smooth([[V(q * WRIST[0], WRIST[1], WRIST[2]), .031, .027], [V(q * .057, -.020, -.066), .034, .023], [V(q * .055, -.008, -.036), .0405, .019], [V(q * .050, .000, -.010), .0425, .0155]], 12); L.push(sweep(R, Y, (t, u) => t < .16 ? accent : t > .30 && t < .92 && (q > 0 ? u > .62 && u < .88 : u > .12 && u < .38) ? '#4a505a' : G, { n: 18, pow: .86 })); }
-  return mergeGeometries(L);
+/* ---------- his file ---------- */
+const men = new Map(), here = new Map();
+async function unpack(url, pics) {
+  const r = await fetch(url); if (!r.ok) throw Error(url + ' ' + r.status); const b = await r.arrayBuffer(); await MeshoptDecoder.ready;
+  const n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), D = new Uint8Array(b, 4 + n), geo = {};
+  for (const [name, h] of Object.entries(H.g)) {
+    const get = (k, size) => { const t = new Uint8Array(h.n * size); MeshoptDecoder.decodeVertexBuffer(t, h.n, size, D.subarray(h[k][0], h[k][0] + h[k][1])); return t; }, p = new Uint16Array(get('P', 8).buffer), N = new Int8Array(get('N', 4).buffer), P = new Float32Array(h.n * 3), info = new Uint8Array(h.n * 4), k = h.e / 65535;
+    for (let i = 0; i < h.n; i++) { for (let j = 0; j < 3; j++) P[i * 3 + j] = h.lo[j] + p[i * 4 + j] * k; info[i * 4] = p[i * 4 + 3] >> 8; info[i * 4 + 1] = p[i * 4 + 3] & 255; info[i * 4 + 2] = Math.max(0, N[i * 4 + 3]) * 2; }
+    const g = geo[name] = new THREE.BufferGeometry(), I = new Uint8Array(h.t * 4); MeshoptDecoder.decodeIndexBuffer(I, h.t, 4, D.subarray(h.I[0], h.I[0] + h.I[1])); g.setIndex(new THREE.BufferAttribute(new Uint16Array(new Uint32Array(I.buffer)), 1));
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(N, 4), 3, 0, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(get('U', 4).buffer), 2, true)); g.setAttribute('info', new THREE.BufferAttribute(info, 4));
+    if (h.T) g.setAttribute('strand', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Int8Array(get('T', 4).buffer), 4), 3, 0, true)); if (h.B) { const c = new THREE.InterleavedBuffer(get('B', 8), 8); g.setAttribute('skinIndex', new THREE.InterleavedBufferAttribute(c, 4, 0)); g.setAttribute('skinWeight', new THREE.InterleavedBufferAttribute(c, 4, 4, true)); } g.boundingSphere = new THREE.Sphere(V(0, .8, .2), 1.3);
+  }
+  H.geo = geo; H.tex = await Promise.all(pics.map(u => new THREE.TextureLoader().loadAsync(u).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; return t; }))); return H;
 }
-function helmet(accent) {
-  const g = new THREE.SphereGeometry(.128, 40, 30), p = g.attributes.position, cl = [], c = new THREE.Color(), w = V();
-  for (let i = 0; i < p.count; i++) { w.fromBufferAttribute(p, i).divideScalar(.128); const f = Math.max(0, w.z), low = Math.max(0, -w.y), chin = f * low; // longer towards the back, a chin bar in front, cut off at the neck
-    const x = w.x * .121 * (1 - .12 * low * low), y = Math.max(-.118, w.y * .134), z = w.z * (w.z > 0 ? .134 + chin * .030 : .142) + .004; p.setXYZ(i, x, y, z); const s = Math.abs(w.x); c.set(s < .10 ? accent : s < .145 ? '#101114' : s > .62 && w.y < .15 && w.z < .35 ? accent : w.y < -.62 ? '#16181b' : '#eceef0'); cl.push(c.r, c.g, c.b); }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.computeVertexNormals();
-  const lip = (y, z, a) => { const R = []; for (let i = 0; i <= 16; i++) { const t = (i / 16 * 2 - 1) * a; R.push([V(Math.sin(t) * .124, y, Math.cos(t) * z + .004), .0035, .005]); } return sweep(R, V(0, 1, 0), '#121316', { n: 6 }); };
-  const r = new THREE.BufferGeometry(); r.copy(mergeGeometries([g, lip(.056, .131, 1.35), lip(-.028, .146, 1.30)])); return r;
-}
-const visor = () => { const v = [], ix = [], n = 24, m = 8; for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const t = (i / n * 2 - 1) * 1.42, y = mix(-.028, .056, j / m), k = Math.sqrt(1 - (y / .150) ** 2); v.push(Math.sin(t) * .1245 * k, y, Math.cos(t) * (.1425 - y * .12) * k + .005); if (i < n && j < m) { const a = j * (n + 1) + i; ix.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; };
+export const fetchMan = (far = 0) => { if (!men.has(far)) men.set(far, unpack(`/cars/man${far ? '.1' : ''}.bin`, ['/cars/man_0.webp', '/cars/man_1.webp']).then(h => { here.set(far, h); return h; }).catch(e => { men.delete(far); console.warn('driver', e.message); })); return men.get(far); };
 
-const AN = 16, AM = 30;   // rings round and along each sleeve
+/* ---------- skin, cloth and hair ---------- */
+let cloth; function weave() { // twill: slanting threads with a little unevenness
+  if (cloth) return cloth; const S = 128, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), im = x.createImageData(S, S);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const a = Math.sin((i + j) / 8 * Math.PI * 2), b = Math.sin((i - j * .5) / 4 * Math.PI * 2), k = (j * S + i) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = 128 + a * 46 + b * 18 + (Math.random() - .5) * 46; im.data[k + 3] = 255; }
+  x.putImageData(im, 0, 0); cloth = new THREE.CanvasTexture(c); cloth.wrapS = cloth.wrapT = THREE.RepeatWrapping; cloth.anisotropy = 8; return cloth;
+}
+const VX = 'attribute vec4 info;varying vec3 vInfo;\n', LT = 'attribute vec3 strand;varying vec3 vStrand;uniform vec4 uWind;\n', PASS = 'vInfo=vec3(info.x,info.y/255.,info.z/200.);';
+function outer(U, far) { // kind: 0 cloth, 1 skin, 2 eyes, 3 lashes, 4 mouth
+  const m = new THREE.MeshStandardMaterial({ map: null, side: THREE.DoubleSide, alphaTest: .4 });
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = VX + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + PASS);
+    s.fragmentShader = 'varying vec3 vInfo;uniform float uAir,uFill;uniform vec3 uCoat;uniform sampler2D uWeave;\n' + s.fragmentShader
+      .replace('#include <map_fragment>', `vec4 base=texture2D(map,vMapUv);float kind=vInfo.x,isSkin=step(.5,kind)*step(kind,1.5),isEye=step(1.5,kind)*step(kind,2.5),isCloth=1.-step(.5,kind),thread=texture2D(uWeave,vMapUv*vec2(78.,52.)).r;if(kind<2.5||kind>3.5)base.a=1.;if(kind>4.5)base.rgb=vec3(.034,.023,.016)*(.5+thread);
+        base.rgb*=mix(vec3(1.),uCoat*(.72+.56*thread),isCloth);diffuseColor*=base;`)
+      .replace('#include <roughnessmap_fragment>', 'float lum=dot(base.rgb,vec3(.3,.6,.1));float roughnessFactor=isEye>.5?.05:isSkin>.5?mix(.62,.46,smoothstep(.25,.62,lum)):kind>4.5?.66:kind>3.5?.3:.93;')
+      .replace('#include <normal_fragment_maps>', far ? '' : `{float h=isCloth>.5?thread*.00042:dot(base.rgb,vec3(.2,.7,.1))*.0011*isSkin;vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1)*faceDirection;normal=normalize(abs(dt)*normal-sign(dt)*(dFdx(h)*r1+dFdy(h)*r2));}`)
+      .replace('#include <aomap_fragment>', `float sky=vInfo.y*uAir;reflectedLight.indirectDiffuse*=sky;reflectedLight.indirectSpecular*=computeSpecularOcclusion(saturate(dot(geometryNormal,geometryViewDir)),vInfo.y,material.roughness)*uAir;reflectedLight.directDiffuse*=smoothstep(0.,.35,vInfo.y);
+        totalEmissiveRadiance+=diffuseColor.rgb*uFill*vInfo.y*(.6+.4*geometryNormal.y);
+        #if NUM_DIR_LIGHTS>0
+        {float nl=dot(geometryNormal,directLight.direction);float through=smoothstep(-.40,.10,nl)*(1.-smoothstep(.05,.50,nl))*isSkin;reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*vec3(.050,.014,.008)*through;}   // light that goes a little way through the skin
+        #endif`); };
+  m.customProgramCacheKey = () => 'man' + far; return m;
+}
+function hairy(U, far) {
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .55, alphaTest: far ? .5 : .28, alphaToCoverage: !far });
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = VX + LT + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${PASS}
+#ifdef USE_SKINNING
+vStrand=normalMatrix*(skinMatrix*vec4(strand,0.)).xyz;
+#else
+vStrand=normalMatrix*strand;
+#endif
+{float l=vInfo.z*vInfo.z,a=uWind.w*(7.+3.*sin(position.x*40.)),p=position.x*55.+position.y*38.;transformed+=uWind.xyz*l*(.55+.45*sin(a+p))+vec3(sin(a*1.7+p*1.3),abs(sin(a*1.3+p*.7))*.8,sin(a*2.1+p))*length(uWind.xyz)*.30*l;}`);
+    s.fragmentShader = 'varying vec3 vInfo,vStrand;uniform float uAir,uFill;\n' + s.fragmentShader.replace('#include <map_fragment>', 'vec4 base=texture2D(map,vMapUv);diffuseColor.a*=base.a;diffuseColor.rgb*=base.rgb*base.rgb*3.2+base.rgb*.55;')
+      .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=vInfo.y*uAir;reflectedLight.indirectSpecular*=vInfo.y*uAir*.6;reflectedLight.directSpecular*=.15;reflectedLight.directDiffuse*=smoothstep(.1,.6,vInfo.y);totalEmissiveRadiance+=diffuseColor.rgb*uFill*vInfo.y;
+        #if NUM_DIR_LIGHTS>0
+        {vec3 T=normalize(vStrand),L=directLight.direction,H=normalize(L+geometryViewDir),N=dot(normal,geometryViewDir)<0.?-normal:normal;float j=base.g*3.4-.34;float a=dot(normalize(T+N*(j-.10)),H),b=dot(normalize(T+N*(j+.14)),H),lit=smoothstep(-.15,.6,dot(N,L))*smoothstep(.25,.8,vInfo.y);reflectedLight.directSpecular+=directLight.color*lit*(vec3(.020,.017,.014)*pow(max(0.,1.-a*a),60.)+vec3(.022,.012,.006)*pow(max(0.,1.-b*b),14.))*(.25+base.g*9.);}   // two soft bands of shine across the strands
+        #endif`); };
+  m.customProgramCacheKey = () => 'manhair' + far; return m;
+}
+const skinDepth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+class Pose extends THREE.Skeleton { // filled in by hand, so the renderer only has to send it on
+  constructor(n) { super(Array.from({ length: n }, () => new THREE.Bone()), Array.from({ length: n }, () => new THREE.Matrix4())); this.computeBoneTexture(); }
+  update() { if (this.fresh) { this.boneTexture.needsUpdate = true; this.fresh = false; } }
+}
+
+/* ---------- sunglasses ---------- */
+function shades() { // in the space of the resting head
+  const lens = [], rim = [], cy = 1.6815, zf = .0985, face = (x, y) => zf - x * x * 2.9 - (y - cy) * (y - cy) * 2;
+  for (const q of [1, -1]) { const out = [], N = 40, cx = q * .0325; for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), f = (v, p) => Math.sign(v) * Math.abs(v) ** p, w = .0262, h = s > 0 ? .0195 : .0215, x = f(c, .72) * w * (1 - .06 * Math.max(0, -s)), y = f(s, .74) * h + (c * q > 0 ? .0022 * c * q : 0); out.push([cx + x, cy + y]); }
+    const p = [cx, cy, face(cx, cy) + .0012], ix = []; for (const r of [.5, 1]) for (const [x, y] of out) { const X = cx + (x - cx) * r, Y = cy + (y - cy) * r; p.push(X, Y, face(X, Y) + .0012 * (1 - r * r)); } for (let i = 0; i < N; i++) { const a = 1 + i, b = 1 + (i + 1) % N; ix.push(0, a, b, a, a + N, b, b, a + N, b + N); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); lens.push(g);
+    const tube = (pts, r, closed, n) => { const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed), n, r, 7, closed); g.deleteAttribute('uv'); return g; }; rim.push(tube(out.map(([x, y]) => V(x, y, face(x, y))), .0019, true, 60)); rim.push(tube([V(q * .0578, 1.690, .0885), V(q * .0700, 1.6905, .080), V(q * .0745, 1.690, .062), V(q * .0770, 1.688, .030), V(q * .0790, 1.685, .004), V(q * .0785, 1.670, -.012)], .0017, false, 40)); }
+  { const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(-.0075, 1.6865, zf - .0005), V(0, 1.6895, zf + .001), V(.0075, 1.6865, zf - .0005)]), 10, .0022, 7); g.deleteAttribute('uv'); rim.push(g); }
+  return [mergeGeometries(lens), mergeGeometries(rim)];
+}
+let specs; const bound = (g, j) => { const n = g.attributes.position.count, a = new Uint8Array(n * 4), w = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { a[i * 4] = j; w[i * 4] = 255; } g.setAttribute('skinIndex', new THREE.BufferAttribute(a, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4, true)); g.boundingSphere = new THREE.Sphere(V(0, .8, .2), 1.3); return g; };
+
 export class Driver {
+  // hold: how high on the rim the hands sit (radians above the middle), and from where to where a spoke joins the rim there (metres)
   // ex, ey, ez: where the eyes are; wy, wz: centre of the steering wheel (car's own space, +z forward)
   // tilt: how far the wheel leans; wr: from its middle to the middle of the rim; own: the car's own wheel, to be turned instead of the drawn one
-  constructor({ ex, ey, ez, wy, wz, accent = '#c8102e', tilt = .40, wr = WR, own = null }) {
-    const R = this.root = new THREE.Group(); R.position.x = ex; this.ex = ex; this.o = { ey, ez, wy, wz }; this.wr = wr; this.own = own;
-    const std = o => new THREE.MeshStandardMaterial({ envMapIntensity: .75, side: THREE.DoubleSide, vertexColors: true, ...o }), suit = std({ roughness: .86, bumpMap: weave(), bumpScale: 1.6 }), glove = std({ roughness: .62, bumpMap: weave(), bumpScale: .7 }), shell = std({ roughness: .16 }), glass = new THREE.MeshStandardMaterial({ color: '#07090c', roughness: .05, metalness: .55, envMapIntensity: 1.3, side: 2 }); this.mats = [suit, glove, shell, glass]; this.fill = { value: .06 }; this.dark = false; for (const m of [suit, glove]) { m.onBeforeCompile = s => { s.uniforms.fill = this.fill; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float fill;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*fill*(.6+.4*normalize(normal).y);'); }; m.customProgramCacheKey = () => 'driver'; } this.mats.forEach(m => m.userData.e = m.envMapIntensity);
-    const add = (g, m, to = R) => { const o = new THREE.Mesh(g, m); o.userData.cabin = 1; o.castShadow = o.receiveShadow = false; noMirror(o); to.add(o); return o; };
-    const base = '#2b3a55', dark = '#15181e', X = V(1, 0, 0);
-    // chest, belts, collar and legs lean together
-    const B = this.body = new THREE.Group(); B.position.set(0, ey - .70, ez - .16); R.add(B); const b = (x, y, z) => V(x, y, z), L = [];
-    L.push(sweep(smooth([[b(0, -.10, .06), .165, .11], [b(0, .02, .02), .168, .118], [b(0, .18, .01), .158, .108], [b(0, .32, .015), .182, .120], [b(0, .42, .012), .196, .112], [b(0, .475, .010), .165, .085], [b(0, .515, .015), .085, .068], [b(0, .56, .025), .062, .062]], 26), X, (t, u) => t > .90 ? accent : (u > .20 && u < .30) ? '#0d0f13' : (u < .07 || u > .93 || (u > .43 && u < .57)) ? accent : base, { n: 30, pow: .88 }));
-    for (const q of [1, -1]) { L.push(sweep(smooth([[b(q * .125, .10, .115), .026, .004], [b(q * .118, .27, .138), .026, .004], [b(q * .105, .40, .128), .026, .004], [b(q * .090, .485, .075), .026, .004], [b(q * .085, .50, -.02), .026, .004]], 16), X, '#0b0c0e', { n: 8 }));
-      L.push(sweep(smooth([[b(q * .095, -.08, .05), .088, .082], [b(q * .125, -.01, .28), .080, .076], [b(q * .135, .03, .47), .064, .064], [b(q * .13, -.07, .60), .056, .058], [b(q * .12, -.24, .76), .044, .046]], 20), X, (t, u) => u < .06 || u > .94 ? accent : base, { n: 16 })); }
-    L.push(sweep([[b(-.13, .10, .120), .022, .004], [b(0, .085, .134), .03, .008], [b(.13, .10, .120), .022, .004]], V(0, 1, 0), '#0b0c0e', { n: 8 })); this.chest = add(mergeGeometries(L), suit, B);
-    const H = this.head = new THREE.Group(); H.position.set(0, .715, .13); B.add(H); add(helmet(accent), shell, H); add(visor(), glass, H);
+  constructor({ ex, ey, ez, wy, wz, coat = '#ffffff', tilt = .40, wr = WR, own = null, hold = [.21, -.024, .024] }) {
+    const R = this.root = new THREE.Group(), man = here.get(0); R.position.x = ex; this.ex = ex; this.wr = wr; this.own = own; this.hold = hold; this.dark = false; this.open = 0; this.wind = 0; this.clock = Math.random() * 40;
+    const U = this.U = { uAir: { value: .7 }, uFill: { value: .05 }, uCoat: { value: new THREE.Color(coat) }, uWeave: { value: weave() }, uWind: { value: new THREE.Vector4() } };
     // wheel seen from outside; the cabin brings its own
     const W = this.wheel = new THREE.Group(); W.position.set(0, wy, wz); W.rotation.x = tilt; R.add(W); const S = this.spin = new THREE.Group(); W.add(S);
-    const paint = (g, c) => { const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g.index ? g : g; };
-    this.rim = add(mergeGeometries([paint(new THREE.TorusGeometry(WR, .0165, 10, 48), '#101113'), paint(new THREE.BoxGeometry(.33, .045, .013), '#1b1d21'), paint(new THREE.BoxGeometry(.034, .17, .013).translate(0, -.085, 0), '#1b1d21'), paint(new THREE.CylinderGeometry(.052, .058, .03, 24).rotateX(Math.PI / 2), '#15171a'), paint(new THREE.TorusGeometry(WR, .0172, 10, 4, .07).rotateZ(Math.PI / 2 - .035), '#d9b400')]), glove, S);
-    this.arms = [1, -1].map(q => { const h = add(hand(q, accent), glove), g = new THREE.BufferGeometry(), n = (AM + 1) * (AN + 1), c = [], uv = [], ix = [], k = new THREE.Color(); for (let i = 0; i <= AM; i++) for (let j = 0; j <= AN; j++) { const t = i / AM, u = j / AN; k.set(t > .955 ? dark : Math.abs(u - .5) < .10 ? accent : Math.abs(u - .5) < .135 ? '#e8eaed' : t > .05 && t < .075 ? '#e8eaed' : base); c.push(k.r, k.g, k.b); uv.push(u * 4, t * 13); if (i < AM && j < AN) { const a = i * (AN + 1) + j; ix.push(a, a + 1, a + AN + 1, a + 1, a + AN + 2, a + AN + 1); } }
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
-      const sl = add(g, suit); sl.frustumCulled = false; return { q, h, g, go: 0 }; });
-    this.rim.visible = !own; this.st = 0; this.lean = this.nod = this.turn = 0; this.side = 1; this.shift = 0; this.gear = null; this.lever = V(-ex * .86, wy - .215, wz - .10); this.update(null, 0, 0);
+    const paint = (g, c) => { const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }, tag = o => { o.userData.cabin = 1; o.castShadow = false; o.receiveShadow = true; return noMirror(o); };
+    this.rim = tag(new THREE.Mesh(mergeGeometries([paint(new THREE.TorusGeometry(WR, .0165, 10, 48), '#101113'), paint(new THREE.BoxGeometry(.33, .045, .013), '#1b1d21'), paint(new THREE.BoxGeometry(.034, .17, .013).translate(0, -.085, 0), '#1b1d21'), paint(new THREE.CylinderGeometry(.052, .058, .03, 24).rotateX(Math.PI / 2), '#15171a'), paint(new THREE.TorusGeometry(WR, .0172, 10, 4, .07).rotateZ(Math.PI / 2 - .035), '#d9b400')]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, side: THREE.DoubleSide }))); S.add(this.rim); this.rim.visible = !own;
+    this.st = this.lean = this.nod = this.turn = this.glance = 0; this.side = 1; this.shift = 0; this.gear = null; this.lever = V(-ex * .86, wy - .215, wz - .10); this.go = 0; this.hidden = []; if (!man) return;
+    const B = this.body = new Body(man), K = this.bones = new Pose(man.j.length), skin = outer(U, 0), hair = hairy(U, 0); skin.map = man.tex[0]; hair.map = man.tex[1]; this.mats = [skin, hair];
+    const add = (g, m, hide) => { const o = tag(new THREE.SkinnedMesh(g, m)); o.bindMode = THREE.DetachedBindMode; o.bind(K, new THREE.Matrix4()); o.boundingSphere = g.boundingSphere; o.customDepthMaterial = skinDepth; R.add(o); if (hide) this.hidden.push(o); return o; }, G = man.geo;
+    add(G.head, skin, 1); add(G.torso, skin, 1); add(G.sleeves, skin); add(G.hands, skin); add(G.hair, hair, 1);
+    specs ||= shades().map(g => bound(g, man.j.indexOf('Head'))); const dark = new THREE.MeshPhysicalMaterial({ color: '#050608', roughness: .04, metalness: .2, clearcoat: 1, side: THREE.DoubleSide }), horn = new THREE.MeshStandardMaterial({ color: '#0b0b0d', roughness: .22 }); this.shades = [add(specs[0], dark, 1), add(specs[1], horn, 1)];
+    B.sit(ey, ez); this.update(null, 0, 0);
   }
   place(side) { this.side = side; this.root.position.x = this.ex * side; this.lever.x = -this.ex * side * .86; this.update(null, 0, 0); }
-  view(inside) { this.near = inside; this.body.visible = !inside; this.rim.visible = !inside && !this.own; this.fill.value = this.dark ? (inside ? .05 : .03) : inside ? .09 : .12; }
-  night(on) { this.dark = on; for (const m of this.mats) m.envMapIntensity = m.userData.e * (on ? .25 : 1); }
-  // steer: -1 to 1; v: the car (its forces move the body); stick: changes gear by hand
-  update(v, steer, dt, stick = false, hit = 0) {
-    this.n = (this.n || 0) + 1; const { ey, ez, wy, wz } = this.o, t = performance.now() / 1000, ax = v ? clamp(v.accX, -14, 12) : 0, ay = v ? clamp(v.accY, -16, 16) : 0;
-    this.st = dt ? damp(this.st, steer, 16, dt) : steer; this.lean = damp(this.lean, ay * .0065, 6, dt); this.nod = damp(this.nod, -ax * .0075 + hit * .35, hit > .1 ? 22 : 7, dt); this.turn = damp(this.turn, steer * .42, 5, dt);
-    const buzz = v ? Math.min(1, Math.abs(v.vx) / 50) * .0012 : 0, B = this.body, ang = this.st * 2.1; B.rotation.set(-.06 + this.nod * .5, 0, this.lean * .6); B.position.y = ey - .70 + Math.sin(t * 1.5) * .0012 + Math.sin(t * 61) * buzz;
-    this.head.rotation.set(this.nod * .9 + .02, -this.turn, this.lean * 1.1 + this.turn * .12, 'YXZ'); this.spin.rotation.z = ang; if (this.own) this.own.rotation.z = ang;
+  view(inside) { this.near = inside; this.look(); this.rim.visible = !inside && !this.own; }
+  look() { for (const o of this.hidden) o.visible = !this.near; if (this.shades) for (const o of this.shades) o.visible = !this.near && !this.dark; const u = this.U, a = this.open; u.uAir.value = this.dark ? mix(.55, 1, a) : mix(.62, 1, a); u.uFill.value = this.dark ? .012 : mix(.055, .02, a); }
+  night(on) { this.dark = on; this.look(); }
+  // steer: -1 to 1; v: the car (its forces move the body); stick: changes gear by hand; air: how far the roof is open
+  update(v, steer, dt, stick = false, hit = 0, air = 0) {
+    const B = this.body, ax = v ? clamp(v.accX, -14, 12) : 0, ay = v ? clamp(v.accY, -16, 16) : 0; this.st = dt ? damp(this.st, steer, 16, dt) : steer; const ang = this.st * 2.1; this.spin.rotation.z = ang; if (this.own) this.own.rotation.z = ang; if (!B) return;
+    this.clock += dt; const t = this.clock, sp = v ? Math.abs(v.vx) : 0; if (Math.abs(this.open - air) > .001) { this.open = air; this.look(); }
+    this.lean = damp(this.lean, ay * .0075, 6, dt); this.nod = damp(this.nod, -ax * .0085 + hit * .35, hit > .1 ? 22 : 7, dt); this.turn = damp(this.turn, -steer * .46, 5, dt);
     if (v) { if (this.gear !== null && v.gear !== this.gear && stick) this.shift = .55; this.gear = v.gear; } this.shift = Math.max(0, this.shift - dt);
-    this.root.updateMatrix(); B.updateMatrix(); this.wheel.updateMatrix(); this.spin.updateMatrix(); const turn = 1.05 * Math.tanh(ang / 1.05); M.multiplyMatrices(this.wheel.matrix, M2.makeRotationZ(turn));   // on big turns the rim slides through the hands
-    for (const a of this.arms) { const q = a.q; pos.set(q * this.wr, 0, 0).applyMatrix4(M); quat.setFromRotationMatrix(M); E.set(0, 0, -turn * .22); quat.multiply(qa.setFromEuler(E));   // the wrist gives a little, so the hand never looks glued on
-      const reach = q === -this.side ? 1 : 0; a.go = damp(a.go, reach && this.shift > 0 ? 1 : 0, 13, dt || .001); if (a.go > .002) { const k = a.go, mid = Math.sin(this.shift / .55 * Math.PI) * .03; p2.copy(this.lever); p2.z += mid; pos.lerp(p2, k); pos.y += Math.sin(k * Math.PI) * .03; quat.slerp(qa.setFromEuler(E.set(1.15, 0, q * .5)), k); }
-      a.h.position.copy(pos); a.h.quaternion.copy(quat); wrist.set(q * WRIST[0], WRIST[1], WRIST[2]).applyQuaternion(quat).add(pos); fore.set(q * .057, -.020, -.060).applyQuaternion(quat).add(pos).sub(wrist).normalize();
-      sh.set(q * .178, .425, .012).applyMatrix4(B.matrix); if (!v || this.near || (this.n + q) % 6 === 0) this.sleeve(a, sh, wrist, fore); }
-  }
-  sleeve(a, S, W, out) { // two bones and an elbow, drawn as one creased sleeve
-    const U = .285, F = .265, d = dir.subVectors(W, S), D = Math.min(d.length(), U + F - .006); d.normalize(); const x = (U * U - F * F + D * D) / (2 * D), h = Math.sqrt(Math.max(0, U * U - x * x)); pole.set(a.q * .62, -1, -.15); pole.addScaledVector(d, -pole.dot(d)).normalize(); el.copy(S).addScaledVector(d, x).addScaledVector(pole, h);
-    const P = a.g.attributes.position, bend = h / U, c0 = p0.copy(el).lerp(S, .30), c1 = p1.copy(el).lerp(W, .30); side.crossVectors(d, pole).normalize();
-    for (let i = 0; i <= AM; i++) { const t = i / AM; let c; if (t < .36) c = cc.copy(S).lerp(c0, t / .36); else if (t < .62) { const k = (t - .36) / .26; c = cc.copy(c0).multiplyScalar((1 - k) ** 2).addScaledVector(el, 2 * k * (1 - k)).addScaledVector(c1, k * k); } else { const k = (t - .62) / .38; c = cc.copy(c1).lerp(W, k); c.addScaledVector(out, -Math.sin(k * Math.PI) * .006); } C[i].copy(c); }
-    const f = this.side; for (let i = 0; i <= AM; i++) { const t = i / AM; T.subVectors(C[Math.min(AM, i + 1)], C[Math.max(0, i - 1)]).normalize(); s1.copy(side).addScaledVector(T, -side.dot(T)).normalize(); u1.crossVectors(T, s1); const r = RAD(t), e = Math.exp(-(((t - .49) / .11) ** 2));
-      for (let j = 0; j <= AN; j++) { const g = j / AN * Math.PI * 2, cr = Math.sin(t * 95 + Math.sin(g * 2) * 1.4) * .0026 * e * (1 + bend) * (1.2 - Math.cos(g - 1.57)) + Math.sin(t * 44 + g * 2.0 + a.q) * .0014 + (t > .93 && t < .965 ? .003 : 0), q = r + cr, x = Math.cos(g) * q, y = Math.sin(g) * q * .94; P.setXYZ(i * (AN + 1) + j, C[i].x + s1.x * x + u1.x * y, C[i].y + s1.y * x + u1.y * y, C[i].z + s1.z * x + u1.z * y); } }
-    P.needsUpdate = true; if (this.near && (this.n + a.q) % 4 && a.lit) return; a.lit = 1; a.g.computeVertexNormals(); weld(a.g, AN); a.g.attributes.normal.needsUpdate = true;   // the folds' shading follows a moment later
+    // hair: pushed back by the wind of the drive, a little by the car's own movement
+    this.wind = damp(this.wind, air * Math.min(1.25, sp / 26), 3, dt); const k = this.wind; this.U.uWind.value.set(-ay * .0006, .010 * k, -.030 * k + ax * .0006, t * (1 + Math.min(1.4, sp / 30)));
+    const buzz = sp / 50 * .0012; B.back(this.nod, this.lean * .8, this.turn, this.nod * .4 + Math.sin(t * 1.5) * .004 + Math.sin(t * 61) * buzz); if (!this.sat) { B.legs(); this.sat = 1; }
+    this.wheel.updateMatrix(); const turn = 1.05 * Math.tanh(ang / 1.05), [up, lo, hi] = this.hold; M.multiplyMatrices(this.wheel.matrix, M2.makeRotationZ(turn));   // on big turns the rim slides through the hands
+    for (const a of B.side) { const q = a.q; pos.set(q * this.wr * Math.cos(up), this.wr * Math.sin(up), 0).applyMatrix4(M); quat.setFromRotationMatrix(M); quat.multiply(qa.setFromEuler(E.set(0, 0, q * up - turn * .22))); a.hold = 1; const o = (up + q * (turn - ang)) * this.wr; for (let i = 0; i < 4; i++) { const y = o + a.at[i], w = y > lo - .008 && y < hi + .008 ? 1 : 0; a.flat[i] = dt ? damp(a.flat[i], w, 14, dt) : w; }   // a finger that meets a spoke lies flat behind it
+        // the wrist gives a little, so the hand never looks glued on
+      if (q === -this.side) { this.go = damp(this.go, this.shift > 0 ? 1 : 0, 13, dt || .001); if (this.go > .002) { const k = this.go, mid = Math.sin(this.shift / .55 * Math.PI) * .03; p2.copy(this.lever); p2.z += mid; pos.lerp(p2, k); pos.y += Math.sin(k * Math.PI) * .03; quat.slerp(qa.setFromEuler(E.set(1.15, 0, q * .5)), k); a.hold = 1 - .5 * Math.sin(k * Math.PI); } }
+      B.arm(a, pos, quat); }
+    B.write(this.bones.boneMatrices); this.bones.fresh = true;
   }
 }
-const RK = [[0, .072], [.12, .066], [.34, .054], [.49, .050], [.62, .049], [.78, .042], [.93, .034], [1, .0335]], RAD = t => { for (let i = 1; i < RK.length; i++) if (t <= RK[i][0]) { const k = (t - RK[i - 1][0]) / (RK[i][0] - RK[i - 1][0]); return mix(RK[i - 1][1], RK[i][1], k * k * (3 - 2 * k)); } return RK.at(-1)[1]; };
-const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), quat = new THREE.Quaternion(), qa = new THREE.Quaternion(), E = new THREE.Euler(), C = Array.from({ length: AM + 1 }, () => V()), [pos, p2, p0, p1, wrist, fore, sh, dir, pole, el, side, cc, T, s1, u1] = Array.from({ length: 15 }, () => V());
+
+// The same man for a car you see from outside: posed once, then a plain light mesh. w: that car's steering wheel.
+const posed = new Map(); let plain;
+export function farMan(c, w) {
+  const man = here.get(1); if (!man) return null; let g = posed.get(c.id);
+  if (!g) {
+    const B = new Body(man), S = man.geo.all.attributes, n = S.position.count, A = new Float32Array(man.j.length * 16), P = new Float32Array(n * 3), N = new Float32Array(n * 3), [up] = c.hold, r = w.r - .016; B.sit(c.seat[0], c.seat[1]); B.back(0, 0, 0, 0); B.legs();
+    M.makeRotationX(w.tilt).setPosition(0, w.y, w.z); for (const a of B.side) { pos.set(a.q * r * Math.cos(up), r * Math.sin(up), 0).applyMatrix4(M); quat.setFromRotationMatrix(M).multiply(qa.setFromEuler(E.set(0, 0, a.q * up))); B.arm(a, pos, quat); } B.write(A);
+    for (let i = 0; i < n; i++) { const p = [S.position.getX(i), S.position.getY(i), S.position.getZ(i)], q = [S.normal.getX(i), S.normal.getY(i), S.normal.getZ(i)]; for (let k = 0; k < 4; k++) { const f = S.skinWeight.getComponent(i, k), o = S.skinIndex.getComponent(i, k) * 16; if (f) for (let e = 0; e < 3; e++) { P[i * 3 + e] += f * (A[o + e] * p[0] + A[o + 4 + e] * p[1] + A[o + 8 + e] * p[2] + A[o + 12 + e]); N[i * 3 + e] += f * (A[o + e] * q[0] + A[o + 4 + e] * q[1] + A[o + 8 + e] * q[2]); } } }
+    g = new THREE.BufferGeometry(); g.setIndex(man.geo.all.index); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', S.uv); g.setAttribute('info', S.info); g.computeBoundingSphere(); posed.set(c.id, g);
+  }
+  if (!plain) { plain = outer({ uAir: { value: 1 }, uFill: { value: .03 }, uCoat: { value: new THREE.Color('#fff') }, uWeave: { value: weave() }, uWind: { value: new THREE.Vector4() } }, 1); plain.map = man.tex[0]; }
+  const o = new THREE.Mesh(g, plain); o.position.x = w.x; o.userData.cabin = 1; o.receiveShadow = true; return o;
+}
+const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), quat = new THREE.Quaternion(), qa = new THREE.Quaternion(), E = new THREE.Euler(), pos = V(), p2 = V();

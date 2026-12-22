@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { CARS, TRAFFIC, buildCar, buildTruck, buildRickshaw } from './cars.js';
 import { fetchCar, has } from './real.js';
 import { opens } from './roof.js';
+import { fetchMan } from './driver.js';
 import { noMirror, shadeAll } from './fast.js';
 import { TRACKS, TOD, trackById } from './tracks.js';
 import { buildWorld } from './world.js';
@@ -165,8 +166,8 @@ function roofUI() { const r = (G.state === 'menu' ? show?.car : G.car)?.userData
 
 /* ---------- menu ---------- */
 const G = { state: 'boot', bot: +QUERY.get('bot') || 0 }; let snd = new Sound(), show; window.G = G;
-async function playerCar(c, col) { if (c.model) await fetchCar(c.model); return buildCar(c, c.colors[col] || c.colors[0]); }
-const farCars = l => Promise.all([...new Set(l.map(c => c.model).filter(Boolean))].map(m => fetchCar(m, 1))).then(a => { for (const f of a) for (const t of f?.tex || []) if (t) renderer.initTexture(t); return a; });   // light copies for rivals and friends, their pictures sent to the graphics card now rather than the first time one drives into view
+async function playerCar(c, col) { await Promise.all([c.model && fetchCar(c.model), fetchMan()]); return buildCar(c, c.colors[col] || c.colors[0]); }
+const farCars = l => Promise.all([...new Set(l.map(c => c.model).filter(Boolean))].map(m => fetchCar(m, 1)).concat(fetchMan(1))).then(a => { for (const f of a) for (const t of f?.tex || []) if (t) renderer.initTexture(t); return a; });   // light copies for rivals and friends, their pictures sent to the graphics card now rather than the first time one drives into view
 function buildMenu() {
   const s = new THREE.Scene(), sky = makeSky({ sun: [-.62, .20, -.55], zenith: '#22406e', horizon: '#f0b892', sunColor: '#ffb070', clouds: .5, ground: '#2a2422' }); s.add(sky.dome); sky.dome.material.uniforms.gain.value = 1;
   const e = new THREE.Scene(); e.add(sky.env); const soft = (w, h, x, y, z, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(i, i, i), side: 2 })); m.position.set(x, y, z); m.lookAt(0, 0, 0); e.add(m); }; soft(14, 3, 6, 9, 7, 5); soft(3, 10, -11, 4, 4, 3);
@@ -437,7 +438,7 @@ function pose(t, dt) {
   ud.body ||= (() => { const b = new THREE.Group(), keep = [...wheelSet, ud.contact, G.beam?.target, G.kit.red, G.kit.pool]; [...car.children].forEach(o => { if (!keep.includes(o) && !o.isLight) b.add(o); }); car.add(b); if (G.cabin) b.add(G.cabin); G.mir?.attach(b); return b; })();
   ud.body.rotation.set(C.pit, 0, C.rol); ud.body.position.y = C.hv - Math.abs(C.pit) * .1;
   G.heat = clamp((G.heat || 0) + (v.brakeOn * Math.max(0, v.vx) * .011 - (G.heat || 0) * (.16 + Math.max(0, v.vx) * .006)) * dt, 0, 1); if (ud.disc) { ud.disc.emissive.setRGB(1, .12, .015); ud.disc.emissiveIntensity = G.heat ** 2 * 2.6; }
-  ud.driver?.update(v, v.hands, dt, opt.trans === 'manual', G.hitV || 0); ud.roof?.step(dt);
+  ud.roof?.step(dt); ud.driver?.update(v, v.hands, dt, opt.trans === 'manual', G.hitV || 0, ud.roof?.air || 0);
   ud.wheels.forEach(w => { w.spin.rotation.x = G.rot; if (w.front) w.hub.rotation.y = clamp(v.steer, -.62, .62); });
   ud.tail.emissiveIntensity = damp(ud.tail.emissiveIntensity, (G.lights ? 1.3 : .25) + (v.brakeOn > .05 && v.vx > -.5 ? 3.5 : 0), 25, dt); ud.head.emissiveIntensity = G.lights ? 4 : .9; if (G.beam) G.beam.intensity = G.lights ? 1500 : 0; G.kit.update(camera, G.lights && G.W.night, G.W.night && v.brakeOn > .05 && v.vx > -.5);
 }
@@ -519,7 +520,7 @@ const tintOf = id => COLORS[(id - 1) % COLORS.length];
 // Adds a car for every other player in this run, and drops nobody's twice.
 function crowd() {
   if (!G.W || !net.room) return; for (const p of net.room.players) { if (p.id === net.id || !p.in) continue; let c = G.rivals.find(c => c.id === p.id); if (c) { if (c.gone && p.on) { c.gone = false; c.net = new Ghost(); } continue; }
-    const s = CARS.find(x => x.id === p.car) || CARS[0]; if (s.model && !has(s.model, 1)) { fetchCar(s.model, 1).then(f => { if (!f) s.model = null; crowd(); }); continue; } c = addCar(buildCar(s, s.colors[p.col] || s.colors[0], 1), { kind: 'player', id: p.id, name: p.name, spec: s, net: new Ghost(), prog: -50, tint: tintOf(p.id), ghost: true }); c.g.visible = false; c.tag = nameTag(p.name, c.tint); G.W.scene.add(c.tag); G.rivals.push(c); const l = net.cars.get(p.id); if (l) c.net.put(l, 0); if (G.state === 'drive' && !G.race) say(`${p.name} joined`, 1600); }
+    const s = CARS.find(x => x.id === p.car) || CARS[0]; if (s.model && !has(s.model, 1)) { Promise.all([fetchCar(s.model, 1), fetchMan(1)]).then(([f]) => { if (!f) s.model = null; crowd(); }); continue; } c = addCar(buildCar(s, s.colors[p.col] || s.colors[0], 1), { kind: 'player', id: p.id, name: p.name, spec: s, net: new Ghost(), prog: -50, tint: tintOf(p.id), ghost: true }); c.g.visible = false; c.tag = nameTag(p.name, c.tint); G.W.scene.add(c.tag); G.rivals.push(c); const l = net.cars.get(p.id); if (l) c.net.put(l, 0); if (G.state === 'drive' && !G.race) say(`${p.name} joined`, 1600); }
 }
 function nameTag(name, col) { const c = document.createElement('canvas'); c.width = 384; c.height = 96; const x = c.getContext('2d'); x.font = '700 50px BC'; const w = Math.min(350, x.measureText(name).width + 56); x.fillStyle = 'rgba(10,13,19,.72)'; x.beginPath(); x.roundRect(192 - w / 2, 8, w, 66, 12); x.fill(); x.fillStyle = col; x.fillRect(192 - w / 2 + 14, 24, 8, 34); x.beginPath(); x.moveTo(182, 74); x.lineTo(202, 74); x.lineTo(192, 88); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, 198, 43, 300); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false, toneMapped: false })); s.center.set(.5, 0); s.renderOrder = 9; s.visible = false; noMirror(s); return s; }
 function gridSpot() { const ids = (net.room?.players || []).filter(p => p.in).map(p => p.id).sort((a, b) => a - b), i = Math.max(0, ids.indexOf(net.id)); G.slot = i; return G.race ? -8 - i * 7 : -18 - i * 9; }
@@ -604,7 +605,7 @@ function drive(dt, first) {
 }
 function tick(now) {
   const raw = now - last; let dt = clamp(raw / 1000, .001, .05); if (G.slow > 0 && !G.paused) { G.slow -= dt; dt *= .38; } last = now; renderer.info.reset();
-  if (G.state === 'menu' && show?.car) { show.car.userData.roof?.step(dt); if (!show.hold) show.yaw += dt * .16; const a = -.55 + show.yaw, wide = camera.aspect > 1.4; camera.position.set(Math.sin(a) * 6.9, 1.35, Math.cos(a) * 6.9); camera.fov = 40; camera.setViewOffset(innerWidth, innerHeight, wide ? innerWidth * .05 : 0, innerHeight * .12, innerWidth, innerHeight); camera.lookAt(0, .62, 0); show.sky.time(now / 1000); composer.render(); push(false, dt); rate(raw); return; }
+  if (G.state === 'menu' && show?.car) { show.car.userData.roof?.step(dt); show.car.userData.driver?.update(null, 0, dt, false, 0, show.car.userData.roof?.air || 0); if (!show.hold) show.yaw += dt * .16; const a = -.55 + show.yaw, wide = camera.aspect > 1.4; camera.position.set(Math.sin(a) * 6.9, 1.35, Math.cos(a) * 6.9); camera.fov = 40; camera.setViewOffset(innerWidth, innerHeight, wide ? innerWidth * .05 : 0, innerHeight * .12, innerWidth, innerHeight); camera.lookAt(0, .62, 0); show.sky.time(now / 1000); composer.render(); push(false, dt); rate(raw); return; }
   if (G.state !== 'drive') return; if (camera.view) camera.clearViewOffset();
   if (!G.paused) {
     if (G.mp) { const w = net.now, c = (G.clock ?? w) + raw; G.clock = Math.abs(w - c) > 250 ? w : c + (w - c) * .04; }
