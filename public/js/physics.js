@@ -58,7 +58,7 @@ export class Vehicle {
 
   // inp: steer (-1 left .. 1 right), gas, brake, clutch, hand. env: grip, slope (rise per metre ahead), rough
   step(dt, inp, env, ev) {
-    const N = Math.max(1, Math.ceil(dt * 480)), h = dt / N, s = this.s, auto = this.trans === 'auto', man = this.trans === 'manual';
+    const px = this.x, pz = this.z, pyaw = this.yaw, N = Math.max(1, Math.ceil(dt * 480)), h = dt / N, s = this.s, auto = this.trans === 'auto', man = this.trans === 'manual';
     let { gas, brake } = inp;
     if (auto && this.sel > 0) {
       // holding the brake at a standstill reverses, as in most driving games
@@ -152,7 +152,7 @@ export class Vehicle {
       if ((brake > 0.05 || inp.hand > 0.3) && Math.abs(this.vx) < 0.3 && gas < 0.05 && (!arc || Math.abs(this.vy) < .6)) this.vx = 0;
       // roll on rails when nearly stopped: tyre slip angles are undefined there
       if (grab > 0) { // steady hands: turn as fast as asked, never spin, and in a drift let the wheel set the angle
-        const Vn = Math.hypot(this.vx, this.vy) || 1, path = (ay * this.vx - ax * this.vy) / (Vn * Vn), psi = -Math.atan2(this.vy, this.vx), away = Math.abs(psi);
+        const Vn = Math.hypot(this.vx, this.vy) || 1, path = clamp((ay * this.vx - ax * this.vy) / Math.max(Vn * Vn, .25), -3, 3), psi = -Math.atan2(this.vy, this.vx), away = Math.abs(psi);
         const safe = .11, most = mix(PI, 1.0, ease(Vn, 17, 28)), room = clamp((PI + .06 - Math.abs(this.spun)) / .55, 0, 1);
         let to = clamp(u * rMax - 5 * Math.sign(psi) * Math.max(0, away - .04) * (1 - ease(au, 0, .4)), path + 4 * (-safe - psi), path + 4 * (safe - psi));
         const back = this.round > 0 && this.spun * u > -.3 ? Math.sign(this.spun) * Math.max(au, .8) : u;
@@ -163,12 +163,14 @@ export class Vehicle {
       }
       const lo = clamp(1 - Math.hypot(this.vx, this.vy) / (swing ? 1 : 4), 0, 1);
       if (lo > 0) { const rk = this.vx * Math.tan(d) / s.L, t = lo * Math.min(1, h * 30); this.r += (rk - this.r) * t; this.vy += (rk * this.b - this.vy) * t; }
-      this.r *= 1 - h * 0.35;
+      this.r = clamp(this.r * (1 - h * 0.35), -7, 7);
       const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
       this.x += (this.vx * sn + this.vy * cs) * h; this.z += (this.vx * cs - this.vy * sn) * h; this.yaw += this.r * h; if (swing || this.kick) this.spun += this.r * h;
       this.ax += (ax - this.ax) * Math.min(1, h * 12); axs += ax; ays += ay;
       if (av > 3) { slipF = Math.max(slipF, Math.abs(af)); slipR = Math.max(slipR, Math.abs(ar)); }
     }
+    if (!Number.isFinite(this.x + this.z + this.yaw + this.vx + this.vy + this.r + this.rpm + this.steer + this.ax + this.spun + this.slide)) { // a broken number must never reach the picture: stand still at the last good place
+      this.x = Number.isFinite(px) ? px : 0; this.z = Number.isFinite(pz) ? pz : 0; this.yaw = Number.isFinite(pyaw) ? pyaw : 0; this.vx = this.vy = this.r = this.ax = this.steer = this.spun = this.slide = this.round = this.spin = this.u = this.kick = 0; this.rpm = this.idle; axs = ays = 0; }
     this.slipF = slipF; this.slipR = slipR; this.accX = axs / N; this.accY = ays / N; this.over = ovr; this.cap = caps / N;
     this.hands = clamp(mix(-u, -this.steer / .55, tail), -1, 1);                                           // where the driver holds the wheel: -1 left .. 1 right
     this.load = this.stalled ? 0 : gas; this.brakeOn = brake;
