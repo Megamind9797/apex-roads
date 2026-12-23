@@ -31,7 +31,7 @@ export class Vehicle {
   }
   reset(x, z, yaw) {
     Object.assign(this, { x, z, yaw, vx: 0, vy: 0, r: 0, rpm: this.idle, gear: this.trans === 'manual' && !this.ev ? 0 : 1, sel: 1, shiftT: 0, hold: 0, stalled: false, starting: 0, arcR: false,
-      ax: 0, ay: 0, accX: 0, accY: 0, slipR: 0, slipF: 0, spin: 0, load: 0, steer: 0, cut: 0, skid: 0, brakeOn: 0, u: 0, slide: 0, over: 0, cap: 0, loose: 0, hands: 0, spun: 0, round: 0, big: 0, kick: 0, comes: false });
+      ax: 0, ay: 0, accX: 0, accY: 0, slipR: 0, slipF: 0, spin: 0, load: 0, steer: 0, cut: 0, skid: 0, brakeOn: 0, u: 0, slide: 0, over: 0, cap: 0, loose: 0, hands: 0, spun: 0, round: 0, big: 0, kick: 0, from: 0, comes: false });
   }
   ratio(g = this.gear) { return g === 0 ? 0 : g < 0 ? this.rev : this.ratios[g]; }
   torqueAt(rpm) { // full-throttle Nm, fitted to the car's peak torque and power
@@ -84,8 +84,8 @@ export class Vehicle {
     const rMax = Math.min(V * Math.tan(LOCK) / s.L * 1.12, .97 * cap / Math.max(V, 1)), use = Math.min(.97, au * rMax * V / cap);
     const psi0 = V > 2 ? -Math.atan2(this.vy, this.vx) : 0, out = Math.abs(psi0);   // how far the nose points into the bend, away from where the car is going
     // braking while the wheel is turned far sets the tail sliding; held on at town speed it brings the car right round
-    this.kick = arc && brake > .3 && au > (this.kick > 0 ? .4 : .55) && V > (this.kick > 0 ? .5 : 6.5) ? this.kick + dt : 0;
-    const flick = this.kick > .06; this.comes = flick && au > .75 && (this.comes || (V < 13.5 && this.kick > .24));
+    this.kick = arc && brake > .3 && au > (this.kick > 0 ? .4 : .55) && V > (this.kick > 0 ? .5 : 6.5) ? this.kick + dt : 0; if (this.kick === dt) this.from = V;
+    const flick = this.kick > .06; this.comes = flick && au > .75 && gas < .2 && (this.comes || (V < 13.5 && this.from < 17.5 && this.kick > .24));
     const turn = !pulled && (this.comes || (this.round > 0 && brake > .3)), hand = pulled || turn ? 1 : 0;
     if (turn) brake *= mix(.12, 1, clamp((Math.abs(this.spun) - 1.9) / .8, 0, 1));                 // on the way round it keeps some speed
     const stop = arc && gas > .2 && this.vx < -.8 ? gas : 0;                                          // gas while still rolling backwards: the brakes help first
@@ -95,11 +95,11 @@ export class Vehicle {
     // a handbrake turn past sideways is a U-turn: it finishes at half a turn by itself and holds that line until the car pulls away
     if (hand && arc && Math.abs(this.spun) > 1.7) this.round = 1.6; else this.round = Math.max(0, this.round - dt); if (!arc || (!hand && ((this.vx > 2.5 && out < .5) || (this.spun * u < -.3 && this.round < 1.3)))) this.round = 0;
     if (!this.round && !hand && !this.kick) this.spun = 0; const swing = arc && (hand || this.round > 0); this.big = hand ? 1 : flick ? Math.max(this.big, clamp(.15 + this.kick * 2.1, 0, 1)) : this.slide > 0 ? this.big : 0;   // a dab on the brake gives a small slide, a longer press a big one
-    const D = this.slide, tail = Math.max(D, out < 1.7 ? ease(out, .12, .26) : 0), full = ease(au, .45, 1) * ease(V, 2.5, 8);
+    const D = this.slide, flow = arc && !swing && !this.arcR ? ease(D, .25, .8) * ease(V, 3, 7) : 0, tail = Math.max(D, out < 1.7 ? ease(out, .12, .26) : 0), full = ease(au, .45, 1) * ease(V, 2.5, 8);
     let open;
     if (arc) open = clamp(us * (Math.atan(s.L * au * rMax / Math.max(V, .6)) + slip(use, BF) - .6 * slip(use, BR)), -LOCK, LOCK);
     else { const lock = 0.56 / (1 + v * v / 260) + 0.028, beta = v > 5 ? Math.atan2(this.vy, v) : 0; open = u * lock + (Math.abs(beta) > 0.05 && this.vx > 0 ? clamp(beta * 0.8, -0.3, 0.3) * clamp((v - 5) / 10, 0, 1) : 0); }
-    const pull = arc ? mix(1, clamp((mix(6.9, 8.8, D) - V) / 2, 0, 1), ease(au, .6, .95) * (1 - ease(V, 11, 16))) : 1;   // full lock at walking pace: hold back, so the car comes round instead of running wide
+    const pull = arc ? mix(1, clamp((mix(6.9, 8.8, D) - V) / 2, 0, 1), ease(au, .6, .95) * (1 - ease(V, 11, 16)) * (1 - flow)) : 1;   // full lock at walking pace: hold back, so the car comes round instead of running wide
     this.loose = Math.max(0, this.loose - dt); const grab = arc ? (1 - .85 * clamp(this.loose / .35, 0, 1)) * (swing ? ease(V, .2, 1) : ease(V, 2, 6)) : 0;
     let caps = 0, ovr = 0;
     let slipR = 0, slipF = 0, axs = 0, ays = 0;
@@ -147,7 +147,9 @@ export class Vehicle {
       const Yf = Cf * gl * left(Fxf, Cf) * (turn ? .6 : hand && arc ? 1 - .25 * D : 1), Yr = Cr * gl * left(Fxr, Cr) * (turn ? .5 : hand ? 0.55 : arc ? 1.04 - .12 * D : 1); caps += (Yf + Yr) / s.mass;   // side force each axle can still give
       const Fyf = -Yf * Math.sin(SH * Math.atan(BF * af)), Fyr = -Yr * Math.sin(SH * Math.atan(BR * ar));
       const res = (0.012 + env.rough * 0.05 + (arc ? mu * ease(au, .8, 1) * (1 - D) * (.13 * clamp((av - 8) / 6, 0, 1) + .32 * clamp((av - 7.2) / 1.6, 0, 1) * (1 - ease(av, 11, 15))) : 0)) * s.mass * G * clamp(vx / 0.5, -1, 1) + this.drag * vx * av;
-      const slow = clamp(1 - Math.hypot(vx, vy) / 4, 0, 1), ax = (Fxf * cd - Fyf * sd * (1 - slow) + Fxr - res) / s.mass - env.slope * G, fy = Fyf * cd + Fxf * sd, ay = (fy + Fyr) / s.mass;
+      const slow = clamp(1 - Math.hypot(vx, vy) / 4, 0, 1); let ax = (Fxf * cd - Fyf * sd * (1 - slow) + Fxr - res) / s.mass - env.slope * G, fy = Fyf * cd + Fxf * sd, ay = (fy + Fyr) / s.mass;
+      if (flow > 0) { // a drift keeps its speed: the scrub of the sliding tyres may cost only a little, least with the foot on the gas
+        const Vs = Math.hypot(vx, vy) || 1, al = (ax * vx + ay * vy) / Vs, most = gas > .15 ? mix(1.9, mix(.25, 1.6, ease(Vs, 32, 62)), ease(gas, .15, .6)) : mix(2.0, 2.4, brake), add = flow * Math.max(0, -most - al); ax += add * vx / Vs; ay += add * vy / Vs; }
       this.vx += (ax + this.r * vy) * h; this.vy += (ay - this.r * vx) * h; this.r += (this.a * fy - this.b * Fyr) / this.Iz * h * (1 - .75 * D * (grab > .5 ? 1 : 0));
       if ((brake > 0.05 || inp.hand > 0.3) && Math.abs(this.vx) < 0.3 && gas < 0.05 && (!arc || Math.abs(this.vy) < .6)) this.vx = 0;
       // roll on rails when nearly stopped: tyre slip angles are undefined there

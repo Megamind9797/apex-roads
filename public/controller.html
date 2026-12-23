@@ -71,7 +71,7 @@ button:active,button.on{background:var(--ink);color:#111;border-color:var(--ink)
  <div class="row"><button data-k="trackPrev">&#9664;</button><span id="mTrack"></span><button data-k="trackNext">&#9654;</button></div>
  <button class="go" data-k="go">Drive</button><button class="vibBtn" style="padding:10px 18px" aria-pressed="true">Vibrate on</button></div>
 <div class="ov" id="wait" hidden><h1>Looking for the game</h1><p id="waitP"></p></div>
-<div class="ov" id="hello"><h1>Your phone is the car</h1><p>Hold it sideways like a steering wheel. Gas and brake are under your right thumb. Brake while you steer to drift. Keep braking and the car turns right round.</p><button class="go" id="startBtn">Start</button></div>
+<div class="ov" id="hello"><h1>Your phone is the car</h1><p>Hold it sideways like a steering wheel. Gas and brake are under your right thumb. Brake while you steer to drift, then keep it sliding with the gas. At low speed, keep braking and the car turns right round.</p><button class="go" id="startBtn">Start</button></div>
 <div class="ov" id="rot"><h1>Turn your phone sideways</h1><p>If the screen does not turn, switch off rotation lock.</p></div>
 <script>
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],clamp=(v,a,b)=>Math.max(a,Math.min(b,v));

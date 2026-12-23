@@ -92,7 +92,8 @@ export class CarSound {
       const w = this.rnd(), w2 = this.rnd(), x = clamp(s.rpm / p.red, 0, 1.05), load = s.load * (1 - s.cut); let l = 0, r = 0, tl = 0, tr = 0;
       if (!p.ev && s.on > .002) {
         if (this.eng) { // the recording: louder with throttle and revs, pressed a little like a microphone near the exhaust
-          const o = this.eng; o.step(s.rpm, load, x); const lev = (.30 + .70 * load ** .8) * (.52 + .48 * x) * (1 + .35 * (1 - x) ** 8) * (1 - s.cut * .72) * s.on * p.gain * 2.5; l = Math.tanh(o.o[0] * lev) * .86; r = Math.tanh(o.o[1] * lev) * .86;
+          const o = this.eng; o.step(s.rpm, load, x); const lev = (.30 + .70 * load ** .8) * (.52 + .48 * x) * (1 + .35 * (1 - x) ** 8) * (1 - s.cut * .72) * s.on * p.gain * 2.5 * (1 - .45 * (1 - clamp(s.kmh / 9, 0, 1)) * (1 - clamp(load / .12, 0, 1)));   // standing still the engine only murmurs
+          l = Math.tanh(o.o[0] * lev) * .86; r = Math.tanh(o.o[1] * lev) * .86;
           // lifting off after a hard pull: unburnt fuel pops in the pipe for a second
           if (s.load > .55 && x > .45) this.lift = Math.min(1, this.lift + 1.1 / sr); else this.lift *= s.load > .25 ? .9998 : 1 - 1.1 / sr; if (p.pops && this.lift > .12 && s.load < .10 && x > .30 && w2 > 1 - 2 * (3 + 9 * p.pops) * this.lift ** 1.5 / sr) this.bang(p.pops * (.14 + .75 * Math.random() ** 2.5) * (.4 + .6 * this.lift));
         } else {

@@ -50,7 +50,7 @@ export class Sound {
   // the route: its echo, and the sea, the birds or the street beside it
   async place(T, night) {
     this.where = [T, night]; const C = this.ctx; if (!C) return; this.space(!!T.city); const [k, g] = PLACE[T.id] || []; if (!k || (night && k === 'birds')) return;
-    const b = await once('amb ' + k, async () => { const a = await C.decodeAudioData(await file(`/sound/${k}.mp3`)); return seam(C, a, .1, a.duration - .15, 1, 1.5); }); if (b && this.where[0] === T && !this.ambL) { this.ambL = this.lane(b, .8, this.amb, g * (night ? .6 : 1)); this.amb.gain.setTargetAtTime(.5, C.currentTime, 1.2); }
+    const b = await once('amb ' + k, async () => { const a = await C.decodeAudioData(await file(`/sound/${k}.mp3`)); return seam(C, a, .1, a.duration - .15, 1, 1.5); }); if (b && this.where[0] === T && !this.ambL) { this.ambL = this.lane(b, .8, this.amb, g * (night ? .6 : 1)); }
   }
   // the motors of an opening roof: x is how fast they run, 0 to 1
   motor(x) {
@@ -79,7 +79,7 @@ export class Sound {
     if (!this.ok) return; const C = this.ctx, t = C.currentTime, kmh = Math.abs(v.kmh), g = 9.81 * (v.s?.grip || 1.3) * (env.grip || 1), bend = Math.min(1.15, Math.hypot(v.accY / Math.max(v.cap || g, g * .6), Math.min(0, v.accX) / (g * 1.2))), skid = v.skid || 0, spin = v.spin || 0;
     this.post({ rpm: v.stalled ? 0 : v.rpm, load: v.load, red: v.redline, on: v.stalled ? 0 : 1, kmh, skid, corner: bend, rough: env.rough || 0, cut: v.cut > 0 ? 1 : 0 });
     if (t - this.tu < .022) return; const dt = Math.min(.1, t - this.tu); this.tu = t; const box = this.inside ? 1 - .85 * this.air : 0, breeze = this.inside ? this.air : 0, wide = 5000 + kmh * 40;   // box: how closed the cabin is around you; with the roof open it hardly muffles anything
-    this.tone_.frequency.setTargetAtTime(18000 * ((1900 + 4600 * v.load) / 18000) ** box, t, .06); this.low.gain.setTargetAtTime(3.5 + 2.5 * box, t, .2); this.roll.frequency.setTargetAtTime(wide * (1500 / wide) ** box, t, .2); if (this.ambL) this.amb.gain.setTargetAtTime((.5 - .25 * box) * (1 - .55 * clamp(kmh / 110, 0, 1)), t, .5);
+    this.tone_.frequency.setTargetAtTime(18000 * ((1900 + 4600 * v.load) / 18000) ** box, t, .06); this.low.gain.setTargetAtTime(3.5 + 2.5 * box, t, .2); this.roll.frequency.setTargetAtTime(wide * (1500 / wide) ** box, t, .2); if (this.ambL) this.amb.gain.setTargetAtTime((.5 - .25 * box) * clamp((kmh - 5) / 25, 0, 1) * (1 - .55 * clamp(kmh / 110, 0, 1)), t, .35);   // a standing car hears only its own engine
     if (!this.lanes) return; const W = this.wob; W[0] += (Math.random() - .5) * .30 - W[0] * .10; W[1] += (Math.random() - .5) * .30 - W[1] * .10; const off = env.rough > .4, hard = off ? 0 : 1, go = clamp(kmh / 28, 0, 1), slide = clamp((skid - .30) / .6, 0, 1), lean = clamp((bend - .66) / .40, 0, 1) ** 1.5, whirl = clamp((spin - .2) / .6, 0, 1) * clamp(1.4 - kmh / 90, 0, 1);
     this.set('road', (off ? .2 : .58) * clamp(kmh / 250, 0, 1) ** .8 * (1 + .25 * box), .72 + kmh / 420); this.set('wind', Math.min(1.1, .80 * (kmh / 300) ** 2 + breeze * .30 * clamp(kmh / 130, 0, 1) ** 1.4) * (1 - .3 * box), .82 + kmh / 650);
     if (breeze > .02 && !this.askAir) { this.askAir = 1; once('open', async () => { const a = await C.decodeAudioData(await file('/sound/open.mp3')); return seam(C, a, .2, a.duration - .4, .42, 1.6); }).then(b => { if (b && this.lanes) this.lanes.open = this.lane(b, .7, this.road); }); }   // a real open car at speed
