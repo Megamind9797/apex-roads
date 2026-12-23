@@ -138,10 +138,13 @@ function openGame() {
     return;
   }
   const c = await certificate();
-  const a = http.createServer(handler), b = https.createServer({ key: c.key, cert: c.cert }, handler);
+  const a = http.createServer(handler), b = https.createServer({ key: c.key, cert: c.cert }, handler); let busy = false;
   for (const s of [a, b]) {
     s.on('upgrade', upgrade);
-    s.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `\n  Port ${e.port} is busy - the game may already be running at http://localhost:${PORT}\n` : e); process.exit(1); });
+    s.on('error', async e => {
+      if (busy) return; busy = true;   // already running, and started once more: just show the game again
+      if (e.code === 'EADDRINUSE' && process.argv.includes('--open') && await fetch(`http://localhost:${PORT}/`).then(r => r.text()).then(t => /Apex Roads/.test(t), () => false)) { openGame(); return setTimeout(() => process.exit(0), 1500); }
+      console.error(e.code === 'EADDRINUSE' ? `\n  Port ${e.port} is busy - the game may already be running at http://localhost:${PORT}\n` : e); process.exit(1); });
   }
   b.listen(SPORT, '0.0.0.0');
   a.listen(PORT, '0.0.0.0', async () => {
