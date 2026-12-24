@@ -9,6 +9,10 @@ const players = require('./players.js');
 
 const PORT = +process.env.PORT || 3000, SPORT = PORT + 443;
 const HOSTED = !!(process.env.HOSTED || process.env.RENDER);
+// The owner took the game off the public link: online, every address answers with this short page and no game file is sent out.
+// At home nothing changes. To open the public game again, give the hosted server below its handler() and upgrade() back.
+const CLOSED = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Apex Roads</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#0d1117;color:#e8ecf1;font:18px/1.5 system-ui,sans-serif}h1{margin:0 0 .3em;font-size:32px}p{margin:0;color:#9aa6b2}</style><h1>Apex Roads is offline</h1><p>The game has been taken down. Thanks for playing!</p></html>';
+function offline(req, res) { res.writeHead(req.url === '/' ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(req.method === 'HEAD' ? undefined : CLOSED); }
 const PUB = path.join(__dirname, 'public');
 const VENDOR = {
   '/vendor/three/': path.join(__dirname, 'node_modules/three/'),
@@ -134,7 +138,7 @@ function openGame() {
 
 (async () => {
   if (HOSTED) { // the web host adds HTTPS in front of us
-    http.createServer(handler).on('upgrade', upgrade).listen(PORT, '0.0.0.0', () => console.log('Apex Roads is running on port ' + PORT));
+    http.createServer(offline).listen(PORT, '0.0.0.0', () => console.log('Apex Roads is running on port ' + PORT));
     return;
   }
   const c = await certificate();
