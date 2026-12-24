@@ -110,6 +110,7 @@ export class Sound {
   scrape(pan = 0) { if (this.ok) this.play(some(this.scr), .22, .9 + Math.random() * .3, pan); }
   shift(down) { if (!this.clip(some(['g1', 'g2', 'g3', 'g4']), .30, .9 + Math.random() * .2)) this.play(this.clunk, .42, .92 + Math.random() * .16); if (this.ok && !this.spec.ev) this.post({ bang: down ? .35 : .6 }); }
   pop() { if (this.ok) this.post({ bang: .8 }); }
+  ratchet(off) { if (off) this.play(this.clunk, .26, 1.45 + Math.random() * .1); else for (let i = 0; i < 5; i++) this.play(this.clunk, .13 + i * .03, 2.5 + i * .13 + Math.random() * .08, 0, i * .043); }   // the handbrake: teeth clicking as it is pulled, one knock as it drops
   grind() { for (let i = 0; i < 7; i++) this.play(this.clunk, .5, 1.9 + Math.random() * .5, 0, i * .035); }
   starter() { for (let i = 0; i < 6; i++) { this.play(this.clunk, .3, .7 + (i % 2) * .08, 0, i * .085); } }
   beep(hi) { this.tone(hi ? 1040 : 520, hi ? 1041 : 521, .25, hi ? .7 : .25, 'triangle'); }

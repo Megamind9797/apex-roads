@@ -18,11 +18,13 @@ If the phone page does not open, Windows Firewall is probably blocking it. Allow
 - **Tilt / Wheel**: turn the phone, or turn the wheel on the screen.
 - **Auto / Paddles / Clutch**: automatic, + and - shifting, or a 6-speed lever with a clutch.
 - Manual start: hold the clutch, pick 1st, add gas, release the clutch slowly. If it stalls, hold the clutch and tap **Engine**.
+- **Pedals** on the right, in the order of a real car: clutch (only with the 6-speed lever), brake, gas. The higher your thumb, the harder you press.
+- **Handbrake** lever on the right, between the gears and the pedals. It brakes only the rear wheels: hold it for tight turns. Pull it when the car stands and it stays on; the gas or another pull lets it go.
 - The phone vibrates with the gas, gear changes and crashes. iPhones do not let web pages vibrate, so they flash red on a crash instead.
 
 ## Keyboard
 
-Arrows or WASD drive, Q/E shift, Shift clutch, C camera, O opens and closes the roof of the open cars, R reset, Esc menu. A gamepad works too.
+Arrows or WASD drive and brake, Space handbrake, Q/E shift, Shift clutch, C camera, O opens and closes the roof of the open cars, R reset, Esc menu. A gamepad works too.
 
 **Drift and U-turn:** brake while you steer hard. A short press on the brake starts a drift: then keep the gas down, and the steering sets how far the car slides. Keep braking at town speed and the car turns right round.
 
